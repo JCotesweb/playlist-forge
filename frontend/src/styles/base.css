@@ -1,0 +1,36 @@
+:root {
+  color-scheme: light dark;
+  --background: #f5f3ef;
+  --surface: #ffffff;
+  --text: #171a20;
+  --primary: #b54708;
+  --on-primary: #ffffff;
+  font-family: system-ui, sans-serif;
+  color: var(--text);
+  background: var(--background);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #14171c;
+    --surface: #22262d;
+    --text: #f5f3ef;
+    --primary: #f97316;
+    --on-primary: #14171c;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+}
+
+.shell {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 5vw, 3rem);
+}
