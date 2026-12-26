@@ -9,11 +9,18 @@ interface Props {
   draft: PlaylistDraft;
   warnings: ImportIssue[];
   onBack: () => void;
+  onContinue: () => void;
   onChange: (change: TrackChange) => void;
 }
 
 /** Review shell shared by imports and the editor. */
-export function TrackReview({ draft, warnings, onBack, onChange }: Props) {
+export function TrackReview({
+  draft,
+  warnings,
+  onBack,
+  onChange,
+  onContinue,
+}: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -40,7 +47,12 @@ export function TrackReview({ draft, warnings, onBack, onChange }: Props) {
           </ul>
         </div>
       )}
-      <TrackEditor tracks={draft.tracks} onChange={onChange} onBack={onBack} />
+      <TrackEditor
+        tracks={draft.tracks}
+        onChange={onChange}
+        onBack={onBack}
+        onContinue={onContinue}
+      />
     </section>
   );
 }

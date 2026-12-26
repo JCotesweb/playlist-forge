@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -175,4 +176,94 @@ test("CSV preview has no horizontal overflow at 320 px and passes automated acce
     .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
     .analyze();
   expect(result.violations).toEqual([]);
+});
+
+test("downloads real CSV and TXT files in draft order", async ({ page }) => {
+  await page.goto("./");
+  await page
+    .getByRole("textbox", { name: "Lista de canciones" })
+    .fill("A - Tema\nOtra\n=1+1");
+  await page.getByRole("button", { name: "Revisar lista" }).click();
+  await page.getByRole("button", { name: /Subir canción 2/ }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Exportar lista" }).click();
+  const csvEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Descargar CSV" }).click();
+  const csv = await csvEvent;
+  expect(csv.suggestedFilename()).toBe("playlist-forge.csv");
+  const csvContent = await readFile(await csv.path(), "utf8");
+  expect(csvContent).toBe(
+    '\uFEFF"artist","title","album","version"\r\n"","Otra","",""\r\n"A","Tema","",""\r\n"","\'=1+1","",""',
+  );
+  await expect(page.getByRole("status")).toContainText(
+    "Descarga CSV solicitada",
+  );
+  const txtEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Descargar TXT" }).click();
+  const txt = await txtEvent;
+  expect(txt.suggestedFilename()).toBe("playlist-forge.txt");
+  expect(await readFile(await txt.path(), "utf8")).toBe("Otra\nA - Tema\n=1+1");
+  await page.getByRole("button", { name: "Atrás" }).click();
+  await page.getByRole("button", { name: "Atrás" }).click();
+  await expect(
+    page
+      .getByRole("list", { name: "Canciones de la lista" })
+      .getByRole("listitem")
+      .first(),
+  ).toContainText("Otra");
+});
+
+test("export fallback, manual Spotify links and cancellation work at 320 px", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          throw new Error("denied for test");
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("./");
+  await page
+    .getByRole("textbox", { name: "Lista de canciones" })
+    .fill("Grupo - Tema /?#");
+  await page.getByRole("button", { name: "Revisar lista" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Exportar lista" }).click();
+  await page.getByRole("button", { name: "Copiar lista" }).click();
+  await expect(page.getByRole("alert")).toContainText("manualmente");
+  await expect(
+    page.getByRole("textbox", { name: "Texto de la lista" }),
+  ).toHaveValue("Grupo - Tema /?#");
+  await page.getByText("Buscar canciones manualmente en Spotify").click();
+  const link = page.getByRole("link", {
+    name: /Buscar en Spotify .* canción 1/,
+  });
+  await expect(link).toHaveAttribute(
+    "href",
+    "https://open.spotify.com/search/Grupo%20Tema%20%2F%3F%23",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+  ).toBe(false);
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+    .analyze();
+  expect(result.violations).toEqual([]);
+  await page.getByRole("button", { name: "Crear otra lista" }).click();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Exportar lista" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Crear otra lista" }).click();
+  await page.getByRole("button", { name: "Confirmar nueva lista" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Lista de canciones" }),
+  ).toHaveValue("");
 });

@@ -27,7 +27,15 @@ export interface DraftState {
 export type DraftAction =
   | { type: "change"; text: string }
   | ({ type: "review" } & ImportRequest)
-  | { type: "confirm-replace" | "cancel-replace" | "back" | "resume" }
+  | {
+      type:
+        | "confirm-replace"
+        | "cancel-replace"
+        | "back"
+        | "resume"
+        | "next"
+        | "reset";
+    }
   | { type: "edit"; change: TrackChange };
 
 export const initialDraft: DraftState = {
@@ -80,10 +88,30 @@ export function draftReducer(
       return state.pending ? acceptImport(state, state.pending) : state;
     case "cancel-replace":
       return { ...state, pending: null };
-    case "back":
-      return state.draft
-        ? { ...state, draft: { ...state.draft, currentStep: "import" } }
+    case "reset":
+      return initialDraft;
+    case "next": {
+      if (!state.draft?.tracks.length) return state;
+      const next =
+        state.draft.currentStep === "review"
+          ? "destination"
+          : state.draft.currentStep === "destination"
+            ? "finish"
+            : null;
+      return next
+        ? { ...state, draft: { ...state.draft, currentStep: next } }
         : state;
+    }
+    case "back": {
+      if (!state.draft) return state;
+      const previous =
+        state.draft.currentStep === "finish"
+          ? "destination"
+          : state.draft.currentStep === "destination"
+            ? "review"
+            : "import";
+      return { ...state, draft: { ...state.draft, currentStep: previous } };
+    }
     case "resume":
       return state.draft
         ? {

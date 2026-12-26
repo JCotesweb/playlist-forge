@@ -1,6 +1,15 @@
 # Cambios
 
-## Sin publicar — etapa 5.4
+## 0.3.0 (en preparación)
+
+### Etapa 5.5
+
+- Selección de destino y exportación local a CSV, TXT y portapapeles.
+- Escape de posibles fórmulas CSV y alternativa de copia manual.
+- Enlaces de búsqueda manual de canciones en Spotify, sin llamadas a API.
+- Confirmación antes de iniciar una nueva lista; conservación del borrador mientras se exporta.
+
+### Etapa 5.4
 
 - Importación CSV/TSV local con Papa Parse, previsualización y validación por registro.
 - Soporte UTF-8 y UTF-16 con BOM, límite de 1 MB y 1.000 canciones.

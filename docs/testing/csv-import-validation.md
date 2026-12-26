@@ -52,3 +52,8 @@
 
 - https://www.papaparse.com/docs.html
 - https://developer.mozilla.org/en-US/docs/Web/API/TextDecoder/fatal
+
+## Validación GitHub posterior
+
+- GitHub Actions, ejecución 52022118944 sobre main (2c43b1f70f28eb95f07c544df3c32f0fce63d607): superada, 42 pruebas unitarias/de integración y 28 E2E.
+- Etapa 5.4 aprobada por José antes de iniciar la 5.5.

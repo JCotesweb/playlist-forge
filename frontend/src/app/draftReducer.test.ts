@@ -104,3 +104,30 @@ test("discarding pending replacement keeps draft, confirming replaces only the v
   expect(done.draft?.revision).toBe(2);
   expect(done.importedText).toBe(input.text);
 });
+
+test("public wizard advances only with songs, returns without losing edits, and resets", () => {
+  expect(draftReducer(initialDraft, { type: "next" })).toBe(initialDraft);
+  const review = imported("A - Tema");
+  const destination = draftReducer(review, { type: "next" });
+  expect(destination.draft?.currentStep).toBe("destination");
+  const finish = draftReducer(destination, { type: "next" });
+  expect(finish.draft?.currentStep).toBe("finish");
+  expect(draftReducer(finish, { type: "next" })).toBe(finish);
+  expect(
+    draftReducer(finish, {
+      type: "edit",
+      change: { type: "remove", ids: ["1"] },
+    }),
+  ).toBe(finish);
+  const back = draftReducer(draftReducer(finish, { type: "back" }), {
+    type: "back",
+  });
+  expect(back.draft?.currentStep).toBe("review");
+  expect(back.draft?.tracks).toBe(review.draft?.tracks);
+  const empty = draftReducer(back, {
+    type: "edit",
+    change: { type: "remove", ids: ["1"] },
+  });
+  expect(draftReducer(empty, { type: "next" })).toBe(empty);
+  expect(draftReducer(finish, { type: "reset" })).toBe(initialDraft);
+});

@@ -4,6 +4,8 @@ import { CsvImport, type CsvSelection } from "../features/importer/CsvImport";
 import { readCsvFile } from "../features/importer/csvImportService";
 import { TrackReview } from "../features/importer/TrackReview";
 import { importText } from "../features/importer/textImportService";
+import { Destination } from "../features/exporter/Destination";
+import { ExportPanel } from "../features/exporter/ExportPanel";
 import { draftReducer, initialDraft } from "./draftReducer";
 
 const steps = ["Importar", "Revisar", "Destino", "Finalizar"];
@@ -13,7 +15,10 @@ export function App() {
   const [method, setMethod] = useState<"text" | "csv">("text");
   const [csv, setCsv] = useState<CsvSelection | null>(null);
   const requestId = useRef<string | null>(null);
-  const reviewing = state.draft?.currentStep === "review";
+  const step = state.draft?.currentStep ?? "import";
+  const activeStep = ["import", "review", "destination", "finish"].indexOf(
+    step,
+  );
 
   const hasInput = Boolean(
     state.text.trim() || state.draft?.tracks.length || csv,
@@ -93,19 +98,36 @@ export function App() {
           {steps.map((step, index) => (
             <li
               key={step}
-              aria-current={index === (reviewing ? 1 : 0) ? "step" : undefined}
+              aria-current={index === activeStep ? "step" : undefined}
             >
               {step}
             </li>
           ))}
         </ol>
       </nav>
-      {reviewing && state.draft ? (
+      {step === "review" && state.draft ? (
         <TrackReview
           draft={state.draft}
           warnings={state.warnings}
           onBack={() => dispatch({ type: "back" })}
           onChange={(change) => dispatch({ type: "edit", change })}
+          onContinue={() => dispatch({ type: "next" })}
+        />
+      ) : step === "destination" && state.draft ? (
+        <Destination
+          count={state.draft.tracks.length}
+          onBack={() => dispatch({ type: "back" })}
+          onExport={() => dispatch({ type: "next" })}
+        />
+      ) : step === "finish" && state.draft ? (
+        <ExportPanel
+          tracks={state.draft.tracks}
+          onBack={() => dispatch({ type: "back" })}
+          onNew={() => {
+            clearCsv();
+            setMethod("text");
+            dispatch({ type: "reset" });
+          }}
         />
       ) : (
         <>

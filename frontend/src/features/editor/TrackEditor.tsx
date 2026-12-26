@@ -13,9 +13,10 @@ interface Props {
   tracks: Track[];
   onChange: (change: TrackChange) => void;
   onBack: () => void;
+  onContinue: () => void;
 }
 
-export function TrackEditor({ tracks, onChange, onBack }: Props) {
+export function TrackEditor({ tracks, onChange, onBack, onContinue }: Props) {
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [announcement, setAnnouncement] = useState("");
   const opener = useRef<string | null>(null);
@@ -153,7 +154,9 @@ export function TrackEditor({ tracks, onChange, onBack }: Props) {
         {announcement}
       </p>
       {tracks.length === 0 && (
-        <p>No hay canciones. Añade una canción o vuelve a importar texto.</p>
+        <p>
+          No hay canciones. Añade una canción o vuelve a importar una lista.
+        </p>
       )}
       <ol className="track-list" aria-label="Canciones de la lista">
         {tracks.map((track, index) => (
@@ -220,6 +223,14 @@ export function TrackEditor({ tracks, onChange, onBack }: Props) {
       <div className="actions">
         <button type="button" onClick={onBack}>
           Atrás
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!tracks.length}
+          onClick={onContinue}
+        >
+          Continuar
         </button>
       </div>
     </>
