@@ -286,7 +286,11 @@ test("preferences follow the browser, support overrides and persist only the set
   await expect(page.getByRole("status")).toHaveText("1 song in the list.");
   await page.getByLabel("Language").selectOption("es");
   await expect(page.getByRole("status")).toHaveText("1 canción en la lista.");
-  await expect(page.getByText("Tema", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Canciones de la lista" })
+      .getByText("Tema", { exact: true }),
+  ).toBeVisible();
   await page.getByLabel("Tema").selectOption("dark");
   await expect(root).toHaveCSS("color-scheme", "dark");
   const stored = await page.evaluate(() => ({

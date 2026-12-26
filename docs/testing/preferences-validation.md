@@ -50,3 +50,7 @@
 - https://www.i18next.com/translation-function/interpolation
 - https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-color-scheme
 - https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme
+
+## Primera ejecución remota
+
+GitHub Actions 52025450496, commit f298fe4975eaad677220b5ba2a5bb05a4f6ef504: npm run check superado; 40 de 44 E2E superadas, incluidas las comprobaciones axe de ambos idiomas y temas en los cuatro proyectos. Las cuatro pruebas fallidas se detuvieron en una consulta ambigua (la canción «Tema» y la etiqueta «Tema» coincidían). Se limita el selector al listado de canciones, manteniendo la aserción. Pendiente de repetir CI para validar el recorrido completo.
