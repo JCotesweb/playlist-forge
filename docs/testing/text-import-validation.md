@@ -22,3 +22,7 @@
   el ejecutable interno de Chromium no está instalado. No se verificó la app
   en navegador local. GitHub Actions debe ejecutar todos los proyectos.
 - No se añaden dependencias ni se cambia el workflow.
+
+## Validación en GitHub, 26/12/2026
+
+La etapa 5.2 se verificó en la [ejecución 52018797664](https://github.com/JCotesweb/playlist-forge/actions/runs/52018797664): 11 pruebas unitarias/integración y 12 E2E superadas, incluido axe-core. José aprobó el paso a 5.3.

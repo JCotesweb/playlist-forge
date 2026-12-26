@@ -1,81 +1,25 @@
-import { useReducer } from "react";
-import type { PlaylistDraft } from "../domain/track";
+import { useEffect, useReducer } from "react";
 import { TextImport } from "../features/importer/TextImport";
 import { TrackReview } from "../features/importer/TrackReview";
-import {
-  importText,
-  type ImportIssue,
-  type ImportResult,
-} from "../features/importer/textImportService";
-
-interface State {
-  text: string;
-  importedText: string | null;
-  draft: PlaylistDraft | null;
-  errors: ImportIssue[];
-  warnings: ImportIssue[];
-}
-
-type Action =
-  | { type: "change"; text: string }
-  | { type: "review"; result: ImportResult; draftId: string }
-  | { type: "back" }
-  | { type: "resume" };
-
-const initial: State = {
-  text: "",
-  importedText: null,
-  draft: null,
-  errors: [],
-  warnings: [],
-};
-
-function reducer(state: State, action: Action): State {
-  switch (action.type) {
-    case "change":
-      return { ...state, text: action.text, errors: [] };
-    case "review": {
-      const errors = action.result.issues.filter(
-        (issue) => issue.severity === "error",
-      );
-      if (errors.length) return { ...state, errors };
-      return {
-        ...state,
-        errors: [],
-        importedText: state.text,
-        warnings: action.result.issues.filter(
-          (issue) => issue.severity === "warning",
-        ),
-        draft: {
-          id: state.draft?.id ?? action.draftId,
-          name: "",
-          visibility: "private",
-          tracks: action.result.tracks,
-          currentStep: "review",
-          revision: (state.draft?.revision ?? 0) + 1,
-        },
-      };
-    }
-    case "back":
-      return state.draft
-        ? { ...state, draft: { ...state.draft, currentStep: "import" } }
-        : state;
-    case "resume":
-      return state.draft
-        ? {
-            ...state,
-            errors: [],
-            draft: { ...state.draft, currentStep: "review" },
-          }
-        : state;
-  }
-}
+import { importText } from "../features/importer/textImportService";
+import { draftReducer, initialDraft } from "./draftReducer";
 
 const steps = ["Importar", "Revisar", "Destino", "Finalizar"];
 
 export function App() {
-  const [state, dispatch] = useReducer(reducer, initial);
+  const [state, dispatch] = useReducer(draftReducer, initialDraft);
   const reviewing = state.draft?.currentStep === "review";
+
+  const hasInput = Boolean(state.text.trim() || state.draft?.tracks.length);
+  useEffect(() => {
+    if (!hasInput) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasInput]);
 
   function review() {
     if (state.draft && state.importedText === state.text) {
@@ -111,12 +55,17 @@ export function App() {
           draft={state.draft}
           warnings={state.warnings}
           onBack={() => dispatch({ type: "back" })}
+          onChange={(change) => dispatch({ type: "edit", change })}
         />
       ) : (
         <TextImport
           text={state.text}
           errors={state.errors}
           returning={state.draft !== null}
+          replacing={state.pending !== null}
+          onConfirmReplace={() => dispatch({ type: "confirm-replace" })}
+          onCancelReplace={() => dispatch({ type: "cancel-replace" })}
+          onResume={() => dispatch({ type: "resume" })}
           onChange={(text) => dispatch({ type: "change", text })}
           onReview={review}
         />

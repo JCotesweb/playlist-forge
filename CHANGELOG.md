@@ -1,6 +1,12 @@
 # Cambios
 
-## Sin publicar — etapa 5.2
+## 0.2.0 (en preparación)
+
+- Editor de canciones con altas, cambios, ordenación y borrado confirmado.
+- Detección conservadora de duplicados con selección explícita.
+- Protección del borrador al reimportar y aviso al salir cuando el navegador lo permita.
+
+### Etapa 5.2
 
 - Importación local de texto, validación por línea, límite de 1.000 canciones.
 - Revisión provisional con conservación del borrador y avisos de ambigüedad.

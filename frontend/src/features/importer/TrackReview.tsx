@@ -1,16 +1,19 @@
 import { useEffect, useRef } from "react";
 import type { PlaylistDraft } from "../../domain/track";
 import { issueText } from "./importMessages";
+import { TrackEditor } from "../editor/TrackEditor";
+import type { TrackChange } from "../editor/trackEditorService";
 import type { ImportIssue } from "./textImportService";
 
 interface Props {
   draft: PlaylistDraft;
   warnings: ImportIssue[];
   onBack: () => void;
+  onChange: (change: TrackChange) => void;
 }
 
-/** Read-only verification until the editor is implemented in stage 5.3. */
-export function TrackReview({ draft, warnings, onBack }: Props) {
+/** Review shell shared by imports and the editor. */
+export function TrackReview({ draft, warnings, onBack, onChange }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -23,8 +26,8 @@ export function TrackReview({ draft, warnings, onBack }: Props) {
       <p role="status">
         {draft.tracks.length}{" "}
         {draft.tracks.length === 1
-          ? "canción importada"
-          : "canciones importadas"}
+          ? "canción en la lista"
+          : "canciones en la lista"}
         .
       </p>
       {warnings.length > 0 && (
@@ -37,19 +40,7 @@ export function TrackReview({ draft, warnings, onBack }: Props) {
           </ul>
         </div>
       )}
-      <ol className="track-list">
-        {draft.tracks.map((track) => (
-          <li key={track.id}>
-            <strong>{track.title}</strong>
-            <span>{track.artist ?? "Sin artista"}</span>
-          </li>
-        ))}
-      </ol>
-      <div className="actions">
-        <button type="button" onClick={onBack}>
-          Atrás
-        </button>
-      </div>
+      <TrackEditor tracks={draft.tracks} onChange={onChange} onBack={onBack} />
     </section>
   );
 }

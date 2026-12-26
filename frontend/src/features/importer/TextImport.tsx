@@ -2,12 +2,17 @@ import { MAX_TRACKS } from "../../domain/track";
 import type { ImportIssue } from "./textImportService";
 import { useEffect, useRef } from "react";
 
+import { Confirmation } from "../editor/Confirmation";
 import { issueText } from "./importMessages";
 
 interface Props {
   text: string;
   errors: ImportIssue[];
   returning: boolean;
+  replacing: boolean;
+  onConfirmReplace: () => void;
+  onCancelReplace: () => void;
+  onResume: () => void;
   onChange: (text: string) => void;
   onReview: () => void;
 }
@@ -16,9 +21,19 @@ export function TextImport({
   text,
   errors,
   returning,
+  replacing,
+  onConfirmReplace,
+  onCancelReplace,
+  onResume,
   onChange,
   onReview,
 }: Props) {
+  const reviewRef = useRef<HTMLButtonElement>(null);
+  const wasReplacing = useRef(false);
+  useEffect(() => {
+    if (wasReplacing.current && !replacing) reviewRef.current?.focus();
+    wasReplacing.current = replacing;
+  }, [replacing]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (returning) inputRef.current?.focus();
@@ -38,7 +53,7 @@ export function TextImport({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onReview();
+          if (!replacing) onReview();
         }}
       >
         <label htmlFor="track-text">Lista de canciones</label>
@@ -50,6 +65,7 @@ export function TextImport({
           id="track-text"
           ref={inputRef}
           rows={9}
+          disabled={replacing}
           value={text}
           onChange={(event) => onChange(event.target.value)}
           aria-describedby={
@@ -77,11 +93,32 @@ export function TextImport({
           </div>
         )}
         <div className="actions">
-          <button type="submit" className="primary">
+          {returning && !replacing && (
+            <button type="button" onClick={onResume}>
+              Volver al borrador
+            </button>
+          )}
+          <button
+            ref={reviewRef}
+            type="submit"
+            className="primary"
+            disabled={replacing}
+          >
             Revisar lista
           </button>
         </div>
       </form>
+      {replacing && (
+        <Confirmation
+          title="¿Reemplazar el borrador?"
+          actionLabel="Reemplazar lista"
+          onCancel={onCancelReplace}
+          onConfirm={onConfirmReplace}
+        >
+          La nueva importación sustituirá la lista actual, incluidas las
+          ediciones realizadas.
+        </Confirmation>
+      )}
     </section>
   );
 }
