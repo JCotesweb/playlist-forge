@@ -277,21 +277,29 @@ test("preferences follow the browser, support overrides and persist only the set
   await expect(root).toHaveAttribute("lang", "es");
   await expect(root).toHaveAttribute("data-theme", "system");
   await expect(root).toHaveCSS("color-scheme", "dark");
-  await page.getByLabel("Tema").selectOption("light");
+  await page
+    .getByRole("combobox", { name: "Tema", exact: true })
+    .selectOption("light");
   await expect(root).toHaveCSS("color-scheme", "light");
-  await page.getByLabel("Idioma").selectOption("en");
+  await page
+    .getByRole("combobox", { name: "Idioma", exact: true })
+    .selectOption("en");
   await expect(root).toHaveAttribute("lang", "en");
   await page.getByLabel("Song list").fill("A - Tema");
   await page.getByRole("button", { name: "Review list" }).click();
   await expect(page.getByRole("status")).toHaveText("1 song in the list.");
-  await page.getByLabel("Language").selectOption("es");
+  await page
+    .getByRole("combobox", { name: "Language", exact: true })
+    .selectOption("es");
   await expect(page.getByRole("status")).toHaveText("1 canción en la lista.");
   await expect(
     page
       .getByRole("list", { name: "Canciones de la lista" })
       .getByText("Tema", { exact: true }),
   ).toBeVisible();
-  await page.getByLabel("Tema").selectOption("dark");
+  await page
+    .getByRole("combobox", { name: "Tema", exact: true })
+    .selectOption("dark");
   await expect(root).toHaveCSS("color-scheme", "dark");
   const stored = await page.evaluate(() => ({
     keys: Object.keys(localStorage),
@@ -308,14 +316,22 @@ test("preferences follow the browser, support overrides and persist only the set
   await page.getByRole("button", { name: "Confirmar nueva lista" }).click();
   await page.reload();
   await expect(page.getByLabel("Lista de canciones")).toHaveValue("");
-  await expect(page.getByLabel("Idioma")).toHaveValue("es");
-  await expect(page.getByLabel("Tema")).toHaveValue("dark");
-  await page.getByLabel("Tema").selectOption("system");
+  await expect(
+    page.getByRole("combobox", { name: "Idioma", exact: true }),
+  ).toHaveValue("es");
+  await expect(
+    page.getByRole("combobox", { name: "Tema", exact: true }),
+  ).toHaveValue("dark");
+  await page
+    .getByRole("combobox", { name: "Tema", exact: true })
+    .selectOption("system");
   await page.emulateMedia({ colorScheme: "light" });
   await expect(root).toHaveCSS("color-scheme", "light");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root).toHaveCSS("color-scheme", "dark");
-  await page.getByLabel("Idioma").selectOption("auto");
+  await page
+    .getByRole("combobox", { name: "Idioma", exact: true })
+    .selectOption("auto");
   await expect(root).toHaveAttribute("lang", "es");
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
 });
