@@ -112,3 +112,67 @@ test("editor and duplicate selection are accessible without horizontal overflow 
     ),
   ).toBe(false);
 });
+
+test("previews CSV, blocks invalid rows and imports a corrected semicolon file", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "CSV", exact: true }).click();
+  const input = page.getByLabel("Archivo CSV");
+  await expect(
+    page.getByRole("link", { name: "Descargar plantilla CSV" }),
+  ).toHaveAttribute("href", "/playlist-forge/plantilla.csv");
+  await input.setInputFiles({
+    name: "invalid.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("title,artist\nTema,A\n,B"),
+  });
+  await expect(page.getByRole("alert")).toContainText("Registro 3");
+  await expect(
+    page.getByRole("button", { name: "Confirmar importación" }),
+  ).toBeDisabled();
+  await input.setInputFiles({
+    name: "valid.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      'artist;title;album;version\nA;"Tema; parte 2";Disco;Directo\n;Otro;;',
+    ),
+  });
+  await expect(page.getByRole("status")).toHaveText("2 canciones válidas.");
+  await expect(
+    page
+      .getByRole("list", { name: "Canciones válidas del CSV" })
+      .getByRole("listitem"),
+  ).toHaveCount(2);
+  await page.getByRole("button", { name: "Confirmar importación" }).click();
+  const list = page.getByRole("list", { name: "Canciones de la lista" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("listitem").first()).toContainText(
+    "Tema; parte 2",
+  );
+  await page.getByRole("button", { name: "Atrás" }).click();
+  await expect(page.getByRole("status")).toHaveText("2 canciones válidas.");
+});
+
+test("CSV preview has no horizontal overflow at 320 px and passes automated accessibility checks", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("./");
+  await page.getByRole("button", { name: "CSV", exact: true }).click();
+  await page.getByLabel("Archivo CSV").setInputFiles({
+    name: "lista.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("title\nTema"),
+  });
+  await expect(page.getByRole("status")).toHaveText("1 canción válida.");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+  ).toBe(false);
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+    .analyze();
+  expect(result.violations).toEqual([]);
+});

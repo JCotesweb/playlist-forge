@@ -1,6 +1,12 @@
 # Cambios
 
-## 0.2.0 (en preparación)
+## Sin publicar — etapa 5.4
+
+- Importación CSV/TSV local con Papa Parse, previsualización y validación por registro.
+- Soporte UTF-8 y UTF-16 con BOM, límite de 1 MB y 1.000 canciones.
+- Plantilla descargable y confirmación de sustitución del borrador existente.
+
+## 0.2.0
 
 - Editor de canciones con altas, cambios, ordenación y borrado confirmado.
 - Detección conservadora de duplicados con selección explícita.

@@ -11,11 +11,13 @@ import type {
 interface ImportRequest {
   result: ImportResult;
   draftId: string;
+  csvId?: string;
 }
 
 export interface DraftState {
   text: string;
   importedText: string | null;
+  importedCsvId: string | null;
   draft: PlaylistDraft | null;
   errors: ImportIssue[];
   warnings: ImportIssue[];
@@ -31,6 +33,7 @@ export type DraftAction =
 export const initialDraft: DraftState = {
   text: "",
   importedText: null,
+  importedCsvId: null,
   draft: null,
   errors: [],
   warnings: [],
@@ -42,7 +45,8 @@ function acceptImport(state: DraftState, request: ImportRequest): DraftState {
     ...state,
     errors: [],
     pending: null,
-    importedText: state.text,
+    importedText: request.csvId ? null : state.text,
+    importedCsvId: request.csvId ?? null,
     warnings: request.result.issues.filter(
       (issue) => issue.severity === "warning",
     ),
