@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef } from "react";
 import type { PlaylistDraft } from "../../domain/track";
 import { issueText } from "./importMessages";
@@ -21,6 +22,7 @@ export function TrackReview({
   onChange,
   onContinue,
 }: Props) {
+  const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -28,21 +30,15 @@ export function TrackReview({
   return (
     <section className="panel" aria-labelledby="review-title">
       <h2 id="review-title" ref={heading} tabIndex={-1}>
-        Revisar lista
+        {t("review")}
       </h2>
-      <p role="status">
-        {draft.tracks.length}{" "}
-        {draft.tracks.length === 1
-          ? "canción en la lista"
-          : "canciones en la lista"}
-        .
-      </p>
+      <p role="status">{t("reviewCount", { count: draft.tracks.length })}</p>
       {warnings.length > 0 && (
         <div className="notice">
-          <strong>Entradas que necesitan revisión</strong>
+          <strong>{t("reviewWarnings")}</strong>
           <ul>
             {warnings.map((issue, index) => (
-              <li key={index}>{issueText(issue)}</li>
+              <li key={index}>{issueText(issue, t)}</li>
             ))}
           </ul>
         </div>

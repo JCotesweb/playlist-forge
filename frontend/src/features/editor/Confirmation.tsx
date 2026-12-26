@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, type ReactNode } from "react";
 
 interface Props {
@@ -16,6 +17,7 @@ export function Confirmation({
   onCancel,
   onConfirm,
 }: Props) {
+  const { t } = useTranslation();
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     cancel.current?.focus();
@@ -26,7 +28,7 @@ export function Confirmation({
       <p>{children}</p>
       <div className="actions">
         <button ref={cancel} type="button" onClick={onCancel}>
-          Cancelar
+          {t("cancel")}
         </button>
         <button type="button" className="primary" onClick={onConfirm}>
           {actionLabel}

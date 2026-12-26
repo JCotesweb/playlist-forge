@@ -1,17 +1,18 @@
 import { MAX_TRACKS } from "../../domain/track";
 import type { ImportIssue } from "./textImportService";
 
-export const issueText = (issue: ImportIssue): string => {
+import type { TFunction } from "i18next";
+export function issueText(issue: ImportIssue, t: TFunction): string {
   switch (issue.code) {
     case "empty":
-      return "Introduce al menos una canción.";
+      return t("textIssue_empty");
     case "too-many":
-      return `El máximo es de ${MAX_TRACKS} canciones por lista. Reduce el texto antes de continuar.`;
+      return t("textIssue_too-many", { max: MAX_TRACKS });
     case "missing-title":
-      return `Línea ${issue.row}: falta el título de la canción.`;
+      return t("textIssue_missing-title", { row: issue.row });
     case "missing-artist":
-      return `Línea ${issue.row}: no se ha indicado el artista.`;
+      return t("textIssue_missing-artist", { row: issue.row });
     case "ambiguous-separator":
-      return `Línea ${issue.row}: hay varios separadores. Comprueba el artista y el título.`;
+      return t("textIssue_ambiguous-separator", { row: issue.row });
   }
-};
+}

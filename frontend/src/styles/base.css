@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --background: #f5f3ef;
   --surface: #ffffff;
   --text: #171a20;
@@ -11,13 +11,51 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --background: #14171c;
     --surface: #22262d;
     --text: #f5f3ef;
     --primary: #f97316;
     --on-primary: #14171c;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #14171c;
+  --surface: #22262d;
+  --text: #f5f3ef;
+  --primary: #f97316;
+  --on-primary: #14171c;
+}
+
+.preferences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.preferences > div {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.preferences label {
+  margin-top: 0;
+  margin-bottom: 0.25rem;
+}
+
+.preferences select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--text);
+  border-radius: 0.375rem;
 }
 
 * {

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { MAX_TRACKS } from "../../domain/track";
 import type { ImportIssue } from "./textImportService";
 import { useEffect, useRef } from "react";
@@ -28,6 +29,7 @@ export function TextImport({
   onChange,
   onReview,
 }: Props) {
+  const { t } = useTranslation();
   const reviewRef = useRef<HTMLButtonElement>(null);
   const wasReplacing = useRef(false);
   useEffect(() => {
@@ -45,21 +47,17 @@ export function TextImport({
 
   return (
     <section className="panel" aria-labelledby="import-title">
-      <h2 id="import-title">Importar canciones</h2>
-      <p>
-        Prepara tu lista sin conectar Spotify. Los datos se procesan en tu
-        navegador.
-      </p>
+      <h2 id="import-title">{t("importSongs")}</h2>
+      <p>{t("importIntro")}</p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           if (!replacing) onReview();
         }}
       >
-        <label htmlFor="track-text">Lista de canciones</label>
+        <label htmlFor="track-text">{t("songInput")}</label>
         <p id="track-help" className="help">
-          Una canción por línea. Usa Artista - Título, o solo el título. Máximo{" "}
-          {MAX_TRACKS} canciones.
+          {t("textHelp", { max: MAX_TRACKS })}
         </p>
         <textarea
           id="track-text"
@@ -72,9 +70,7 @@ export function TextImport({
             errors.length ? "track-help import-errors" : "track-help"
           }
           aria-invalid={errors.length > 0}
-          placeholder={
-            "Artista A - Canción A\nArtista B - Canción B\nCanción sin artista"
-          }
+          placeholder={t("placeholder")}
         />
         {errors.length > 0 && (
           <div
@@ -84,10 +80,10 @@ export function TextImport({
             tabIndex={-1}
             ref={errorRef}
           >
-            <strong>Revisa el texto antes de continuar:</strong>
+            <strong>{t("reviewText")}</strong>
             <ul>
               {errors.map((issue, index) => (
-                <li key={index}>{issueText(issue)}</li>
+                <li key={index}>{issueText(issue, t)}</li>
               ))}
             </ul>
           </div>
@@ -95,7 +91,7 @@ export function TextImport({
         <div className="actions">
           {returning && !replacing && (
             <button type="button" onClick={onResume}>
-              Volver al borrador
+              {t("resume")}
             </button>
           )}
           <button
@@ -104,19 +100,18 @@ export function TextImport({
             className="primary"
             disabled={replacing}
           >
-            Revisar lista
+            {t("review")}
           </button>
         </div>
       </form>
       {replacing && (
         <Confirmation
-          title="¿Reemplazar el borrador?"
-          actionLabel="Reemplazar lista"
+          title={t("replaceTitle")}
+          actionLabel={t("replace")}
           onCancel={onCancelReplace}
           onConfirm={onConfirmReplace}
         >
-          La nueva importación sustituirá la lista actual, incluidas las
-          ediciones realizadas.
+          {t("replaceBody")}
         </Confirmation>
       )}
     </section>

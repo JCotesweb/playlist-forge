@@ -18,7 +18,8 @@ vi.mock("../features/exporter/browserExport", () => ({
   writeClipboard: vi.fn(),
 }));
 beforeEach(() => {
-  vi.resetAllMocks();
+  vi.mocked(requestDownload).mockReset();
+  vi.mocked(writeClipboard).mockReset();
 });
 afterEach(cleanup);
 

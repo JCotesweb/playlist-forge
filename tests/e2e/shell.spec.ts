@@ -267,3 +267,75 @@ test("export fallback, manual Spotify links and cancellation work at 320 px", as
     page.getByRole("textbox", { name: "Lista de canciones" }),
   ).toHaveValue("");
 });
+
+test("preferences follow the browser, support overrides and persist only the settings", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("./");
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("lang", "es");
+  await expect(root).toHaveAttribute("data-theme", "system");
+  await expect(root).toHaveCSS("color-scheme", "dark");
+  await page.getByLabel("Tema").selectOption("light");
+  await expect(root).toHaveCSS("color-scheme", "light");
+  await page.getByLabel("Idioma").selectOption("en");
+  await expect(root).toHaveAttribute("lang", "en");
+  await page.getByLabel("Song list").fill("A - Tema");
+  await page.getByRole("button", { name: "Review list" }).click();
+  await expect(page.getByRole("status")).toHaveText("1 song in the list.");
+  await page.getByLabel("Language").selectOption("es");
+  await expect(page.getByRole("status")).toHaveText("1 canción en la lista.");
+  await expect(page.getByText("Tema", { exact: true })).toBeVisible();
+  await page.getByLabel("Tema").selectOption("dark");
+  await expect(root).toHaveCSS("color-scheme", "dark");
+  const stored = await page.evaluate(() => ({
+    keys: Object.keys(localStorage),
+    value: JSON.parse(localStorage.getItem("playlist-forge.preferences.v1")!),
+  }));
+  expect(stored).toEqual({
+    keys: ["playlist-forge.preferences.v1"],
+    value: { language: "es", theme: "dark" },
+  });
+  // Confirm the draft is discarded explicitly before reloading.
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Exportar lista" }).click();
+  await page.getByRole("button", { name: "Crear otra lista" }).click();
+  await page.getByRole("button", { name: "Confirmar nueva lista" }).click();
+  await page.reload();
+  await expect(page.getByLabel("Lista de canciones")).toHaveValue("");
+  await expect(page.getByLabel("Idioma")).toHaveValue("es");
+  await expect(page.getByLabel("Tema")).toHaveValue("dark");
+  await page.getByLabel("Tema").selectOption("system");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(root).toHaveCSS("color-scheme", "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(root).toHaveCSS("color-scheme", "dark");
+  await page.getByLabel("Idioma").selectOption("auto");
+  await expect(root).toHaveAttribute("lang", "es");
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+});
+
+test("Spanish and English, light and dark pass automated accessibility checks at 320 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("./");
+  for (const language of ["es", "en"]) {
+    await page.locator("#language-preference").selectOption(language);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    for (const theme of ["light", "dark"]) {
+      await page.locator("#theme-preference").selectOption(theme);
+      await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth,
+        ),
+      ).toBe(false);
+      const result = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+        .analyze();
+      expect(result.violations).toEqual([]);
+    }
+  }
+});

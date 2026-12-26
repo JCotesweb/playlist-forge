@@ -1,3 +1,4 @@
+import { createI18n } from "../../i18n/createI18n";
 import { describe, expect, test, vi } from "vitest";
 import { MAX_TRACKS } from "../../domain/track";
 import {
@@ -215,7 +216,10 @@ describe("file handling", () => {
       { code: "column-count", row: 2 },
       { code: "syntax", row: 2 },
     ] as const;
-    for (const issue of issues)
-      expect(csvIssueText(issue).length).toBeGreaterThan(10);
+    for (const language of ["es", "en"] as const) {
+      const t = createI18n(language).t;
+      for (const issue of issues)
+        expect(csvIssueText(issue, t).length).toBeGreaterThan(10);
+    }
   });
 });

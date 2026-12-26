@@ -46,3 +46,8 @@
 - https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/writeText
 - https://developer.mozilla.org/en-US/docs/Web/API/URL/createObjectURL_static
 - https://owasp.org/www-community/attacks/CSV_Injection
+
+## Validación GitHub posterior
+
+- GitHub Actions 52024316369, sobre main 86ed081540ab752eab4eee2a2e46cfbcdc70d6d5: 54 pruebas unitarias/de integración y 36 E2E superadas. Se comprobaron los 22 archivos del cambio por SHA.
+- Etapa 5.5 aprobada antes de iniciar la 5.6.

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef } from "react";
 import { MAX_TRACKS } from "../../domain/track";
 import { csvIssueText } from "./csvMessages";
@@ -31,6 +32,7 @@ export function CsvImport({
   onConfirmReplace,
   onCancelReplace,
 }: Props) {
+  const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -52,24 +54,18 @@ export function CsvImport({
     result !== null && result.tracks.length > 0 && result.issues.length === 0;
   return (
     <section className="panel" aria-labelledby="csv-title">
-      <h2 id="csv-title">Importar CSV</h2>
-      <p>
-        Selecciona un archivo local. Admite coma, punto y coma o tabulación;
-        hasta 1 MB y {MAX_TRACKS} canciones.
-      </p>
-      <p>
-        Cabecera obligatoria: title. Opcionales: artist, album y version. Usa
-        UTF-8 o UTF-16 con BOM.
-      </p>
+      <h2 id="csv-title">{t("importCsv")}</h2>
+      <p>{t("csvHelp", { max: MAX_TRACKS })}</p>
+      <p>{t("csvHeaders")}</p>
       <a
         className="template-link"
         href={`${import.meta.env.BASE_URL}plantilla.csv`}
         download="plantilla.csv"
       >
-        Descargar plantilla CSV
+        {t("template")}
       </a>
 
-      <label htmlFor="csv-file">Archivo CSV</label>
+      <label htmlFor="csv-file">{t("csvFile")}</label>
       <input
         id="csv-file"
         type="file"
@@ -85,45 +81,40 @@ export function CsvImport({
       {selection && (
         <div className="csv-preview">
           <h3 ref={titleRef} tabIndex={-1}>
-            Previsualización
+            {t("preview")}
           </h3>
           <p className="file-name">{selection.name}</p>
           {selection.status === "loading" ? (
-            <p role="status">Leyendo archivo…</p>
+            <p role="status">{t("reading")}</p>
           ) : (
             result && (
               <>
                 <p role="status">
-                  {result.tracks.length}{" "}
-                  {result.tracks.length === 1
-                    ? "canción válida"
-                    : "canciones válidas"}
-                  .
+                  {t("validCount", { count: result.tracks.length })}
                 </p>
                 {result.issues.length > 0 && (
                   <div role="alert" className="notice">
-                    <strong>
-                      No se importará ninguna fila hasta corregir el archivo.
-                    </strong>
+                    <strong>{t("csvBlocked")}</strong>
                     <ul>
                       {result.issues.map((issue, index) => (
-                        <li key={index}>{csvIssueText(issue)}</li>
+                        <li key={index}>{csvIssueText(issue, t)}</li>
                       ))}
                     </ul>
                   </div>
                 )}
                 {result.tracks.length > 0 && (
-                  <ol
-                    className="csv-records"
-                    aria-label="Canciones válidas del CSV"
-                  >
+                  <ol className="csv-records" aria-label={t("csvValid")}>
                     {result.tracks.map((track) => (
                       <li key={track.id}>
                         <strong>{track.title}</strong>
-                        <span>{track.artist ?? "Sin artista"}</span>
-                        {track.album && <span>Álbum: {track.album}</span>}
-                        {track.version && <span>Versión: {track.version}</span>}
-                        <span>Registro {track.sourceRow}</span>
+                        <span>{track.artist ?? t("noArtist")}</span>
+                        {track.album && (
+                          <span>{t("album", { value: track.album })}</span>
+                        )}
+                        {track.version && (
+                          <span>{t("version", { value: track.version })}</span>
+                        )}
+                        <span>{t("record", { row: track.sourceRow })}</span>
                       </li>
                     ))}
                   </ol>
@@ -133,11 +124,11 @@ export function CsvImport({
           )}
           <div className="actions">
             <button type="button" disabled={replacing} onClick={onClear}>
-              Quitar archivo
+              {t("removeFile")}
             </button>
             {returning && !replacing && (
               <button type="button" onClick={onResume}>
-                Volver al borrador
+                {t("resume")}
               </button>
             )}
             <button
@@ -147,7 +138,7 @@ export function CsvImport({
               disabled={!canImport || replacing}
               onClick={onReview}
             >
-              Confirmar importación
+              {t("confirmImport")}
             </button>
           </div>
         </div>
@@ -155,19 +146,18 @@ export function CsvImport({
       {!selection && returning && (
         <div className="actions">
           <button type="button" onClick={onResume}>
-            Volver al borrador
+            {t("resume")}
           </button>
         </div>
       )}
       {replacing && (
         <Confirmation
-          title="¿Reemplazar el borrador?"
-          actionLabel="Reemplazar lista"
+          title={t("replaceTitle")}
+          actionLabel={t("replace")}
           onCancel={onCancelReplace}
           onConfirm={onConfirmReplace}
         >
-          La nueva importación sustituirá la lista actual, incluidas las
-          ediciones realizadas.
+          {t("replaceBody")}
         </Confirmation>
       )}
     </section>

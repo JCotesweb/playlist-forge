@@ -2,6 +2,13 @@
 
 ## 0.3.0 (en preparación)
 
+### Etapa 5.6
+
+- Catálogos de traducción español e inglés con i18next y react-i18next.
+- Idioma automático según navegador y tema claro, oscuro o sistema.
+- Persistencia exclusiva de las preferencias de idioma y tema, sin almacenar canciones.
+- Traducción de errores, confirmaciones, estados y etiquetas de accesibilidad.
+
 ### Etapa 5.5
 
 - Selección de destino y exportación local a CSV, TXT y portapapeles.

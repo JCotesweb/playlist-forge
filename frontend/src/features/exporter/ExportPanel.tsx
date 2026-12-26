@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import type { Track } from "../../domain/track";
 import { Confirmation } from "../editor/Confirmation";
@@ -17,10 +18,11 @@ interface Props {
 
 type Feedback = {
   kind: "success" | "download" | "error" | "clipboard-error";
-  message: string;
+  format?: string;
 };
 
 export function ExportPanel({ tracks, onBack, onNew }: Props) {
+  const { t } = useTranslation();
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingNew, setConfirmingNew] = useState(false);
@@ -51,13 +53,11 @@ export function ExportPanel({ tracks, onBack, onNew }: Props) {
       requestDownload(makeExportFile(tracks, format));
       setFeedback({
         kind: "download",
-        message: `Descarga ${format.toUpperCase()} solicitada. Comprueba el archivo en tu dispositivo.`,
+        format: format.toUpperCase(),
       });
     } catch {
       setFeedback({
         kind: "error",
-        message:
-          "No se pudo iniciar la descarga. Vuelve a intentarlo o copia la lista.",
       });
     }
   }
@@ -71,13 +71,10 @@ export function ExportPanel({ tracks, onBack, onNew }: Props) {
       await writeClipboard(text);
       setFeedback({
         kind: "success",
-        message: "Lista copiada al portapapeles.",
       });
     } catch {
       setFeedback({
         kind: "clipboard-error",
-        message:
-          "El navegador no ha permitido copiar automáticamente. Selecciona y copia el texto manualmente.",
       });
     } finally {
       inFlight.current = false;
@@ -88,17 +85,10 @@ export function ExportPanel({ tracks, onBack, onNew }: Props) {
   return (
     <section className="panel" aria-labelledby="export-title">
       <h2 id="export-title" ref={heading} tabIndex={-1}>
-        Exportar lista
+        {t("export")}
       </h2>
-      <p>
-        {tracks.length}{" "}
-        {tracks.length === 1 ? "canción lista" : "canciones listas"} para
-        exportar.
-      </p>
-      <p>
-        No se creará ninguna playlist en Spotify. El CSV conserva los campos de
-        la lista; TXT y copiar usan artista y título.
-      </p>
+      <p>{t("exportCount", { count: tracks.length })}</p>
+      <p>{t("exportNotice")}</p>
       <div className="export-options">
         <button
           type="button"
@@ -106,14 +96,14 @@ export function ExportPanel({ tracks, onBack, onNew }: Props) {
           onClick={() => download("csv")}
           className="primary"
         >
-          Descargar CSV
+          {t("downloadCsv")}
         </button>
         <button
           type="button"
           disabled={empty || busy || confirmingNew}
           onClick={() => download("txt")}
         >
-          Descargar TXT
+          {t("downloadTxt")}
         </button>
         <button
           type="button"
@@ -122,10 +112,10 @@ export function ExportPanel({ tracks, onBack, onNew }: Props) {
             void copy();
           }}
         >
-          Copiar lista
+          {t("copyList")}
         </button>
       </div>
-      {busy && <p role="status">Copiando lista…</p>}
+      {busy && <p role="status">{t("copyBusy")}</p>}
       {feedback && (
         <div
           className="notice"
@@ -135,10 +125,22 @@ export function ExportPanel({ tracks, onBack, onNew }: Props) {
               : "status"
           }
         >
-          <p>{feedback.message}</p>
+          <p>
+            {t(
+              (
+                {
+                  download: "downloadRequested",
+                  error: "downloadError",
+                  success: "copySuccess",
+                  "clipboard-error": "copyError",
+                } as const
+              )[feedback.kind],
+              { format: feedback.format },
+            )}
+          </p>
           {feedback.kind === "clipboard-error" && (
             <>
-              <label htmlFor="copy-fallback">Texto de la lista</label>
+              <label htmlFor="copy-fallback">{t("listText")}</label>
               <textarea
                 id="copy-fallback"
                 rows={6}
@@ -150,37 +152,33 @@ export function ExportPanel({ tracks, onBack, onNew }: Props) {
           )}
         </div>
       )}
-      <p className="help">
-        El CSV añade un apóstrofo a los campos que podrían interpretarse como
-        fórmulas. Si lo abres en una hoja de cálculo, no habilites fórmulas: la
-        protección puede perderse al volver a guardar el archivo.
-      </p>
+      <p className="help">{t("formulaWarning")}</p>
       {tracks.length > 0 && (
         <details className="manual-search">
-          <summary>Buscar canciones manualmente en Spotify</summary>
-          <p>
-            Solo al abrir cada enlace se enviará su consulta a Spotify. No se
-            realizan búsquedas automáticas.
-          </p>
+          <summary>{t("manualSearch")}</summary>
+          <p>{t("searchPrivacy")}</p>
           <ol className="csv-records">
             {tracks.map((track, index) => {
               const url = spotifySearchUrl(track);
               return (
                 <li key={track.id}>
                   <strong>{track.title}</strong>
-                  <span>{track.artist ?? "Sin artista"}</span>
+                  <span>{track.artist ?? t("noArtist")}</span>
                   {url ? (
                     <a
                       href={url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="template-link"
-                      aria-label={`Buscar en Spotify (nueva pestaña): canción ${index + 1}, ${track.title}`}
+                      aria-label={t("searchAria", {
+                        index: index + 1,
+                        title: track.title,
+                      })}
                     >
-                      Buscar en Spotify (nueva pestaña)
+                      {t("searchLink")}
                     </a>
                   ) : (
-                    <span>Consulta demasiado larga o no válida.</span>
+                    <span>{t("invalidSearch")}</span>
                   )}
                 </li>
               );
@@ -190,7 +188,7 @@ export function ExportPanel({ tracks, onBack, onNew }: Props) {
       )}
       <div className="actions">
         <button type="button" disabled={busy || confirmingNew} onClick={onBack}>
-          Atrás
+          {t("back")}
         </button>
         <button
           type="button"
@@ -198,20 +196,19 @@ export function ExportPanel({ tracks, onBack, onNew }: Props) {
           disabled={busy || confirmingNew}
           onClick={() => setConfirmingNew(true)}
         >
-          Crear otra lista
+          {t("newList")}
         </button>
       </div>
       {confirmingNew && (
         <Confirmation
-          title="¿Crear otra lista?"
-          actionLabel="Confirmar nueva lista"
+          title={t("newTitle")}
+          actionLabel={t("newConfirm")}
           onCancel={() => {
             setConfirmingNew(false);
           }}
           onConfirm={onNew}
         >
-          Se borrará el borrador y los datos de importación de esta sesión.
-          Comprueba antes que has guardado o copiado la lista.
+          {t("newBody")}
         </Confirmation>
       )}
     </section>

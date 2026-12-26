@@ -1,3 +1,13 @@
+import { I18nextProvider, useTranslation } from "react-i18next";
+import { createI18n } from "../i18n/createI18n";
+import { PreferenceControls } from "../features/preferences/PreferenceControls";
+import {
+  browserLanguages,
+  readPreferences,
+  resolveLanguage,
+  savePreferences,
+  type Preferences,
+} from "../features/preferences/preferencesService";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { TextImport } from "../features/importer/TextImport";
 import { CsvImport, type CsvSelection } from "../features/importer/CsvImport";
@@ -8,9 +18,61 @@ import { Destination } from "../features/exporter/Destination";
 import { ExportPanel } from "../features/exporter/ExportPanel";
 import { draftReducer, initialDraft } from "./draftReducer";
 
-const steps = ["Importar", "Revisar", "Destino", "Finalizar"];
+const steps = [
+  "stepImport",
+  "stepReview",
+  "stepDestination",
+  "stepFinish",
+] as const;
 
 export function App() {
+  const [preferences, setPreferences] = useState(readPreferences);
+  const [i18n] = useState(() =>
+    createI18n(resolveLanguage(preferences.language, browserLanguages())),
+  );
+
+  useEffect(() => {
+    function applyLanguage() {
+      const language = resolveLanguage(
+        preferences.language,
+        browserLanguages(),
+      );
+      document.documentElement.lang = language;
+      void i18n.changeLanguage(language);
+    }
+    applyLanguage();
+    if (preferences.language !== "auto") return;
+    window.addEventListener("languagechange", applyLanguage);
+    return () => window.removeEventListener("languagechange", applyLanguage);
+  }, [i18n, preferences.language]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = preferences.theme;
+  }, [preferences.theme]);
+
+  function updatePreferences(value: Preferences) {
+    setPreferences(value);
+    savePreferences(value);
+  }
+
+  return (
+    <I18nextProvider i18n={i18n}>
+      <PlaylistWorkflow
+        preferences={preferences}
+        onPreferencesChange={updatePreferences}
+      />
+    </I18nextProvider>
+  );
+}
+
+function PlaylistWorkflow({
+  preferences,
+  onPreferencesChange,
+}: {
+  preferences: Preferences;
+  onPreferencesChange: (value: Preferences) => void;
+}) {
+  const { t } = useTranslation();
   const [state, dispatch] = useReducer(draftReducer, initialDraft);
   const [method, setMethod] = useState<"text" | "csv">("text");
   const [csv, setCsv] = useState<CsvSelection | null>(null);
@@ -92,15 +154,19 @@ export function App() {
     <main className="shell">
       <header className="app-header">
         <h1>Playlist Forge</h1>
+        <PreferenceControls
+          preferences={preferences}
+          onChange={onPreferencesChange}
+        />
       </header>
-      <nav aria-label="Progreso de la lista">
+      <nav aria-label={t("progress")}>
         <ol className="steps">
           {steps.map((step, index) => (
             <li
-              key={step}
+              key={t(step)}
               aria-current={index === activeStep ? "step" : undefined}
             >
-              {step}
+              {t(step)}
             </li>
           ))}
         </ol>
@@ -131,18 +197,14 @@ export function App() {
         />
       ) : (
         <>
-          <div
-            className="import-methods"
-            role="group"
-            aria-label="Método de importación"
-          >
+          <div className="import-methods" role="group" aria-label={t("method")}>
             <button
               type="button"
               aria-pressed={method === "text"}
               disabled={state.pending !== null}
               onClick={() => setMethod("text")}
             >
-              Texto
+              {t("text")}
             </button>
             <button
               type="button"

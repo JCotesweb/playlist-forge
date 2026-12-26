@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef } from "react";
 
 interface Props {
@@ -7,6 +8,7 @@ interface Props {
 }
 
 export function Destination({ count, onBack, onExport }: Props) {
+  const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -14,36 +16,28 @@ export function Destination({ count, onBack, onExport }: Props) {
   return (
     <section className="panel" aria-labelledby="destination-title">
       <h2 id="destination-title" ref={heading} tabIndex={-1}>
-        Elegir destino
+        {t("chooseDestination")}
       </h2>
-      <p>
-        {count} {count === 1 ? "canción preparada" : "canciones preparadas"}.
-      </p>
+      <p>{t("destinationCount", { count })}</p>
       <div className="destination-option">
-        <h3>Exportar lista</h3>
-        <p>
-          Descarga un CSV o TXT, o copia la lista al portapapeles. No necesitas
-          conectar Spotify.
-        </p>
+        <h3>{t("export")}</h3>
+        <p>{t("exportHelp")}</p>
         <button
           type="button"
           className="primary"
           disabled={!count}
           onClick={onExport}
         >
-          Exportar lista
+          {t("export")}
         </button>
       </div>
       <div className="destination-option">
-        <h3>Crear en Spotify</h3>
-        <p>
-          La conexión directa todavía no está habilitada; estará limitada a
-          usuarios autorizados.
-        </p>
+        <h3>{t("createSpotify")}</h3>
+        <p>{t("spotifyDisabled")}</p>
       </div>
       <div className="actions">
         <button type="button" onClick={onBack}>
-          Atrás
+          {t("back")}
         </button>
       </div>
     </section>

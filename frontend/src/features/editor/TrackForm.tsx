@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { fieldsOf, type TrackFields } from "./trackEditorService";
 import type { Track } from "../../domain/track";
@@ -9,13 +10,14 @@ interface Props {
 }
 
 const fieldLabels = {
-  title: "Título",
-  artist: "Artista (opcional)",
-  album: "Álbum (opcional)",
-  version: "Versión (opcional)",
+  title: "titleField",
+  artist: "artistField",
+  album: "albumField",
+  version: "versionField",
 } as const;
 
 export function TrackForm({ track, onSave, onCancel }: Props) {
+  const { t } = useTranslation();
   const [fields, setFields] = useState(() => fieldsOf(track));
   const [error, setError] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -38,12 +40,10 @@ export function TrackForm({ track, onSave, onCancel }: Props) {
         onSave(fields);
       }}
     >
-      <h3 id="track-form-title">
-        {track ? "Editar canción" : "Añadir canción"}
-      </h3>
+      <h3 id="track-form-title">{track ? t("editSong") : t("add")}</h3>
       {(Object.keys(fieldLabels) as (keyof TrackFields)[]).map((field) => (
         <div key={field}>
-          <label htmlFor={`edit-${field}`}>{fieldLabels[field]}</label>
+          <label htmlFor={`edit-${field}`}>{t(fieldLabels[field])}</label>
           <input
             id={`edit-${field}`}
             ref={field === "title" ? titleRef : undefined}
@@ -65,15 +65,15 @@ export function TrackForm({ track, onSave, onCancel }: Props) {
       ))}
       {error && (
         <p id="edit-error" role="alert">
-          Introduce el título de la canción.
+          {t("titleRequired")}
         </p>
       )}
       <div className="actions">
         <button type="button" onClick={onCancel}>
-          Cancelar
+          {t("cancel")}
         </button>
         <button type="submit" className="primary">
-          Guardar canción
+          {t("saveSong")}
         </button>
       </div>
     </form>

@@ -1,31 +1,32 @@
 import { MAX_TRACKS } from "../../domain/track";
 import type { CsvIssue } from "./csvImportService";
 
-export function csvIssueText(issue: CsvIssue): string {
+import type { TFunction } from "i18next";
+export function csvIssueText(issue: CsvIssue, t: TFunction): string {
   switch (issue.code) {
     case "empty":
-      return "El archivo no contiene canciones.";
+      return t("csvIssue_empty");
     case "too-many":
-      return `El archivo supera el límite de ${MAX_TRACKS} canciones.`;
+      return t("csvIssue_too-many", { max: MAX_TRACKS });
     case "too-large":
-      return "El archivo supera el límite de 1 MB.";
+      return t("csvIssue_too-large");
     case "encoding":
-      return "No se puede leer la codificación. Guarda el archivo como UTF-8 o UTF-16 con BOM.";
+      return t("csvIssue_encoding");
     case "read":
-      return "No se pudo leer el archivo. Selecciónalo de nuevo.";
+      return t("csvIssue_read");
     case "missing-header":
-      return "El primer registro debe contener las cabeceras.";
+      return t("csvIssue_missing-header");
     case "missing-title-header":
-      return 'Falta la cabecera obligatoria "title".';
+      return t("csvIssue_missing-title-header");
     case "unknown-header":
-      return `Cabecera, columna ${issue.column}: solo se admiten artist, title, album y version.`;
+      return t("csvIssue_unknown-header", { column: issue.column });
     case "duplicate-header":
-      return `Cabecera, columna ${issue.column}: nombre de columna repetido.`;
+      return t("csvIssue_duplicate-header", { column: issue.column });
     case "missing-title":
-      return `Registro ${issue.row}: falta el título de la canción.`;
+      return t("csvIssue_missing-title", { row: issue.row });
     case "column-count":
-      return `Registro ${issue.row}: el número de campos no coincide con la cabecera.`;
+      return t("csvIssue_column-count", { row: issue.row });
     case "syntax":
-      return `Registro ${issue.row}: formato CSV o comillas incorrectas.`;
+      return t("csvIssue_syntax", { row: issue.row });
   }
 }

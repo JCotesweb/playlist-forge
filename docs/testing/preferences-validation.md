@@ -1,0 +1,52 @@
+# Validación de la etapa 5.6 — idiomas y preferencias
+
+## Alcance
+
+- Se mantiene el hito 0.3.0 del modo público. 0.4.0 queda reservado
+  al OAuth según arquitectura aprobada. No se publica una versión nueva.
+- i18next 27.2.17 y react-i18next 18.0.5, fijados en package-lock.json.
+  Dependencia transitiva html-parse-stringify 4.0.1. Licencias MIT
+  incluidas en frontend/public/licenses. Sin servicios de traducción externos,
+  plugins de detección ni nuevos costes.
+- 139 claves en ES/EN, catálogos JSON incluidos en el bundle. Los componentes
+  y mensajes traducen en el momento de render; errores, avisos y resultados
+  conservan claves y datos al cambiar idioma. React renderiza texto;
+  no se usa HTML sin escapar ni nesting con entradas del usuario.
+  El título de marca, cabeceras de CSV, nombres de archivo y datos
+  musicales permanecen invariantes; los textos nativos de elección de archivo
+  dependen del idioma del navegador/sistema.
+- Idioma automático según el primer idioma compatible del navegador,
+  alternativa inglés si no hay ninguno. Cambios del navegador se atienden
+  en modo automático. Cambio manual sin reiniciar borrador ni formulario;
+  atributo lang de HTML actualizado.
+- Tema inicial sistema: CSS prefers-color-scheme y color-scheme; las
+  preferencias explícitas claro/oscuro prevalecen sobre el sistema.
+  Tokens de color del informe de arquitectura. Selectores nativos etiquetados
+  en cabecera provisional; identidad visual definitiva en su etapa aprobada.
+- localStorage, clave exclusiva playlist-forge.preferences.v1:
+  solo language (auto/es/en) y theme (system/light/dark). Sin escritura al
+  iniciar; selección ambas automáticas elimina la clave. Lecturas inválidas
+  o almacenamiento bloqueado se degradan a valores seguros o a memoria de
+  sesión. No se persisten borradores, nombres, archivos ni tokens.
+
+## Resultado local
+
+- npm run check: lint, formato, tipos, 61 pruebas y build correctos.
+- npm run test:coverage: 99,19 % líneas, 95,55 % ramas de archivos medidos;
+  servicio de preferencias: 100 % líneas, 96,42 % ramas.
+- npm audit --audit-level=high: 0 vulnerabilidades detectadas.
+- 7 pruebas nuevas de detección de idioma, fallback, persistencia,
+  errores de almacenamiento, traducción dinámica, conservación del
+  borrador/formulario, paridad de catálogos e interpolación literal.
+- Dos escenarios E2E nuevos por navegador: preferencias, sistema y recarga;
+  matriz de ambos idiomas y temas, reflujo a 320 px y axe. Pendientes
+  de ejecutar en GitHub Actions, no hay binario Chromium operativo local.
+- Revisión manual con lector de pantalla y dispositivos reales pendiente.
+  Sin conexión Spotify/Setlist.fm ni despliegue.
+
+## Referencias
+
+- https://www.i18next.com/react
+- https://www.i18next.com/translation-function/interpolation
+- https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-color-scheme
+- https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme
