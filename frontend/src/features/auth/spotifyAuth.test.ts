@@ -1,0 +1,485 @@
+import { afterEach, expect, test, vi } from "vitest";
+import {
+  authorizeUrl,
+  challengeFor,
+  localConfig,
+  LOCAL_REDIRECT,
+  randomSecret,
+} from "./pkce";
+import {
+  consumeReturn,
+  RETURN_KEY,
+  RETURN_TTL,
+  storeReturn,
+  validatedDraft,
+} from "./oauthReturn";
+import { SpotifyAuth } from "./spotifyAuth";
+import type { PlaylistDraft } from "../../domain/track";
+
+const config = { clientId: "a".repeat(32), redirectUri: LOCAL_REDIRECT };
+const draft: PlaylistDraft = {
+  id: "draft-1",
+  name: "",
+  visibility: "private",
+  currentStep: "destination",
+  revision: 1,
+  tracks: [
+    { id: "track-1", title: "Tema", artist: "Grupo", source: "text" },
+    { id: "track-2", title: "Tema", source: "manual" },
+  ],
+};
+const secrets = { state: "s".repeat(43), verifier: "v".repeat(43) };
+const now = 1000000;
+const tx = { config, createdAt: now, ...secrets, draft };
+const callback = LOCAL_REDIRECT + "?code=abc&state=" + secrets.state;
+afterEach(() => sessionStorage.clear());
+
+test("local only config, fixed PKCE S256 endpoint and exact scopes", async () => {
+  expect(localConfig(true, LOCAL_REDIRECT, config.clientId)).toEqual(config);
+  for (const url of [
+    "https://jcotesweb.github.io/playlist-forge/",
+    "http://localhost:5173/playlist-forge/",
+    "http://127.0.0.1:5173/",
+  ])
+    expect(localConfig(true, url, config.clientId)).toBeNull();
+  expect(localConfig(false, LOCAL_REDIRECT, config.clientId)).toBeNull();
+  expect(localConfig(true, LOCAL_REDIRECT, "")).toBeNull();
+  expect(randomSecret()).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+  expect(randomSecret()).not.toBe(randomSecret());
+  expect(
+    await challengeFor("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+  ).toBe("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+  const url = new URL(authorizeUrl(config, secrets.state, "challenge"));
+  expect(url.origin + url.pathname).toBe(
+    "https://accounts.spotify.com/authorize",
+  );
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    client_id: config.clientId,
+    response_type: "code",
+    redirect_uri: LOCAL_REDIRECT,
+    scope: "playlist-modify-private playlist-read-private",
+    state: secrets.state,
+    code_challenge_method: "S256",
+    code_challenge: "challenge",
+  });
+});
+
+test("one-use return, restoration, URL scrubbing and replay refusal", () => {
+  storeReturn(sessionStorage, tx);
+  const replace = vi.fn();
+  expect(consumeReturn(config, callback, sessionStorage, replace, now)).toEqual(
+    { draft, code: "abc", verifier: secrets.verifier },
+  );
+  expect(replace).toHaveBeenCalledWith("/playlist-forge/");
+  expect(sessionStorage.getItem(RETURN_KEY)).toBeNull();
+  expect(consumeReturn(config, callback, sessionStorage, replace, now)).toEqual(
+    { error: "invalidReturn" },
+  );
+});
+
+test("denied/cancelled return restores draft; invalid, expired or tampered storage cannot exchange", () => {
+  const cases = [
+    {
+      url: LOCAL_REDIRECT + "?error=access_denied&state=" + secrets.state,
+      expected: { draft, error: "denied" },
+      at: now,
+    },
+    { url: LOCAL_REDIRECT, expected: { draft, error: "cancelled" }, at: now },
+    {
+      url: callback + "&state=extra",
+      expected: { error: "invalidReturn" },
+      at: now,
+    },
+    {
+      url: callback,
+      expected: { error: "invalidReturn" },
+      at: now + RETURN_TTL,
+    },
+    {
+      url: LOCAL_REDIRECT + "?code=abc&state=wrong",
+      expected: { error: "invalidReturn" },
+      at: now,
+    },
+  ];
+  for (const c of cases) {
+    storeReturn(sessionStorage, tx);
+    expect(consumeReturn(config, c.url, sessionStorage, vi.fn(), c.at)).toEqual(
+      c.expected,
+    );
+    expect(sessionStorage.getItem(RETURN_KEY)).toBeNull();
+  }
+  sessionStorage.setItem(RETURN_KEY, "{");
+  expect(consumeReturn(config, callback, sessionStorage, vi.fn(), now)).toEqual(
+    { error: "invalidReturn" },
+  );
+  expect(consumeReturn(null, callback, sessionStorage, vi.fn(), now)).toEqual({
+    error: "invalidReturn",
+  });
+  expect(
+    validatedDraft({ ...draft, tracks: [draft.tracks[0], draft.tracks[0]] }),
+  ).toBeNull();
+  expect(
+    validatedDraft({ ...draft, tracks: [{ ...draft.tracks[0], title: " " }] }),
+  ).toBeNull();
+  expect(
+    validatedDraft({ ...draft, tracks: [{ ...draft.tracks[0], artist: 123 }] }),
+  ).toBeNull();
+});
+
+function fixture() {
+  let time = now;
+  const request = vi.fn<typeof fetch>();
+  const navigate = vi.fn();
+  const auth = new SpotifyAuth(config, {
+    storage: sessionStorage,
+    navigate,
+    request,
+    now: () => time,
+  });
+  return {
+    auth,
+    request,
+    navigate,
+    advance: (ms: number) => {
+      time += ms;
+    },
+  };
+}
+const token = {
+  access_token: "access-example",
+  refresh_token: "refresh-example",
+  token_type: "Bearer",
+  expires_in: 3600,
+  scope: "playlist-modify-private playlist-read-private",
+};
+const ok = (body: unknown) =>
+  new Response(JSON.stringify(body), { status: 200 });
+const profile = { id: "profile-id", display_name: "José" };
+
+test("connect saves only a return transaction and navigates; duplicate actions are ignored", async () => {
+  const { auth, request, navigate } = fixture();
+  await Promise.all([auth.begin(draft), auth.begin(draft)]);
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(request).not.toHaveBeenCalled();
+  expect(auth.getSnapshot().status).toBe("redirecting");
+  const stored = JSON.parse(sessionStorage.getItem(RETURN_KEY)!);
+  expect(stored.draft).toEqual(draft);
+  expect(new URL(navigate.mock.calls[0][0]).searchParams.get("state")).toBe(
+    stored.state,
+  );
+  auth.disconnect();
+  expect(sessionStorage.getItem(RETURN_KEY)).toBeNull();
+});
+
+test("exchange and /me verify access, refresh rotates in memory, no tokens in storage or view", async () => {
+  const { auth, request, advance } = fixture();
+  request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(ok(profile));
+  await auth.resume({
+    draft,
+    code: "example-code",
+    verifier: secrets.verifier,
+  });
+  expect(auth.getSnapshot()).toEqual({ status: "connected", name: "José" });
+  expect(request.mock.calls[0][0]).toBe(
+    "https://accounts.spotify.com/api/token",
+  );
+  expect(
+    Object.fromEntries(request.mock.calls[0][1]!.body as URLSearchParams),
+  ).toEqual({
+    grant_type: "authorization_code",
+    client_id: config.clientId,
+    code: "example-code",
+    redirect_uri: LOCAL_REDIRECT,
+    code_verifier: secrets.verifier,
+  });
+  expect(request.mock.calls[1][0]).toBe("https://api.spotify.com/v1/me");
+  expect(request.mock.calls[1][1]?.headers).toEqual({
+    Authorization: "Bearer access-example",
+  });
+  advance(3590000);
+  request
+    .mockResolvedValueOnce(
+      ok({
+        ...token,
+        access_token: "new-access",
+        refresh_token: "new-refresh",
+        scope: undefined,
+      }),
+    )
+    .mockResolvedValueOnce(ok(profile));
+  await Promise.all([auth.checkAccess(), auth.checkAccess()]);
+  expect(
+    Object.fromEntries(request.mock.calls[2][1]!.body as URLSearchParams),
+  ).toEqual({
+    grant_type: "refresh_token",
+    client_id: config.clientId,
+    refresh_token: "refresh-example",
+  });
+  expect(request.mock.calls[3][1]?.headers).toEqual({
+    Authorization: "Bearer new-access",
+  });
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(sessionStorage.length).toBe(0);
+  expect(localStorage.length).toBe(0);
+  expect(JSON.stringify(auth.getSnapshot())).not.toContain("access-example");
+  auth.disconnect();
+  await auth.checkAccess();
+  expect(request).toHaveBeenCalledTimes(4);
+});
+
+test("401 refresh and single retry; 403 means authorization is not proof of API access", async () => {
+  const { auth, request } = fixture();
+  request
+    .mockResolvedValueOnce(ok(token))
+    .mockResolvedValueOnce(new Response("", { status: 401 }))
+    .mockResolvedValueOnce(ok({ ...token, refresh_token: undefined }))
+    .mockResolvedValueOnce(new Response("", { status: 403 }));
+  await auth.resume({ code: "abc", verifier: secrets.verifier });
+  expect(auth.getSnapshot()).toEqual({ status: "error", error: "forbidden" });
+  expect(request).toHaveBeenCalledTimes(4);
+  await auth.resume({ code: "abc", verifier: secrets.verifier });
+  expect(request).toHaveBeenCalledTimes(4);
+});
+
+test("missing scopes and rate limit stop further requests; denied callback never exchanges", async () => {
+  const a = fixture();
+  a.request.mockResolvedValueOnce(
+    ok({ ...token, scope: "playlist-read-private" }),
+  );
+  await a.auth.resume({ code: "abc", verifier: secrets.verifier });
+  expect(a.auth.getSnapshot().error).toBe("scopes");
+  expect(a.request).toHaveBeenCalledTimes(1);
+  const b = fixture();
+  b.request
+    .mockResolvedValueOnce(ok(token))
+    .mockResolvedValueOnce(
+      new Response("", { status: 429, headers: { "Retry-After": "120" } }),
+    );
+  await b.auth.resume({ code: "abc", verifier: secrets.verifier });
+  expect(b.auth.getSnapshot().error).toBe("limited");
+  await b.auth.begin(draft);
+  expect(b.navigate).not.toHaveBeenCalled();
+  const c = fixture();
+  await c.auth.resume({ error: "denied" });
+  expect(c.request).not.toHaveBeenCalled();
+  expect(c.auth.getSnapshot().error).toBe("denied");
+});
+
+test("storage blocked or disconnect during exchange cannot leave session active", async () => {
+  const { auth, navigate } = fixture();
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  await auth.begin(draft);
+  expect(auth.getSnapshot().error).toBe("storage");
+  expect(navigate).not.toHaveBeenCalled();
+  const b = fixture();
+  let resolve!: (value: Response) => void;
+  b.request.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        resolve = r;
+      }),
+  );
+  const pending = b.auth.resume({ code: "abc", verifier: secrets.verifier });
+  b.auth.disconnect();
+  // Fetch honors abort; emulate a late response as well.
+  b.request.mockResolvedValueOnce(ok(profile));
+  resolve(ok(token));
+  await pending;
+  expect(b.auth.getSnapshot().status).toBe("idle");
+});
+
+test("quota error stops all requests for this session rather than retrying", async () => {
+  const { auth, request, advance, navigate } = fixture();
+  request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(
+    new Response(JSON.stringify({ error: { reason: "QUOTA_EXCEEDED" } }), {
+      status: 429,
+      headers: { "Retry-After": "120" },
+    }),
+  );
+  await auth.resume({ code: "abc", verifier: secrets.verifier });
+  expect(auth.getSnapshot().error).toBe("quota");
+  advance(130000);
+  auth.disconnect();
+  await auth.begin(draft);
+  expect(auth.getSnapshot().error).toBe("quota");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+test("return validation rejects each malformed field and never preserves unapproved keys", () => {
+  for (const value of [
+    null,
+    [],
+    { ...draft, id: "" },
+    { ...draft, name: 3 },
+    { ...draft, visibility: "public" },
+    { ...draft, currentStep: "review" },
+    { ...draft, revision: 0 },
+    { ...draft, tracks: null },
+    { ...draft, tracks: [] },
+    { ...draft, tracks: Array(1001).fill(draft.tracks[0]) },
+    { ...draft, description: 1 },
+  ])
+    expect(validatedDraft(value)).toBeNull();
+  for (const track of [
+    null,
+    { ...draft.tracks[0], id: "" },
+    { ...draft.tracks[0], title: 3 },
+    { ...draft.tracks[0], source: "spotify" },
+    { ...draft.tracks[0], sourceRow: 0 },
+  ])
+    expect(validatedDraft({ ...draft, tracks: [track] })).toBeNull();
+  expect(
+    validatedDraft({
+      ...draft,
+      description: "note",
+      extra: "ignored",
+      tracks: [
+        { ...draft.tracks[0], sourceRow: 1, album: "Album", extra: "ignored" },
+      ],
+    }),
+  ).toEqual({
+    ...draft,
+    description: "note",
+    tracks: [{ ...draft.tracks[0], sourceRow: 1, album: "Album" }],
+  });
+  for (const bad of [
+    null,
+    { ...tx, config: null },
+    { ...tx, config: { ...config, clientId: "b" } },
+    { ...tx, config: { ...config, redirectUri: "other" } },
+    { ...tx, state: 5 },
+    { ...tx, state: "short" },
+    { ...tx, verifier: 5 },
+    { ...tx, verifier: "short" },
+    { ...tx, createdAt: "now" },
+    { ...tx, createdAt: 1.5 },
+    { ...tx, createdAt: now + 1 },
+    { ...tx, draft: null },
+  ]) {
+    sessionStorage.setItem(RETURN_KEY, JSON.stringify(bad));
+    expect(
+      consumeReturn(config, callback, sessionStorage, vi.fn(), now),
+    ).toEqual({ error: "invalidReturn" });
+  }
+  for (const suffix of [
+    "&error=access_denied",
+    "&code=duplicate",
+    "&error=access_denied&error=other",
+  ]) {
+    storeReturn(sessionStorage, tx);
+    expect(
+      consumeReturn(config, callback + suffix, sessionStorage, vi.fn(), now),
+    ).toEqual({ draft, error: "invalidReturn" });
+  }
+  for (const code of ["", "a%20b", "x".repeat(4097)]) {
+    storeReturn(sessionStorage, tx);
+    expect(
+      consumeReturn(
+        config,
+        LOCAL_REDIRECT + "?code=" + code + "&state=" + secrets.state,
+        sessionStorage,
+        vi.fn(),
+        now,
+      ),
+    ).toEqual({ draft, error: "invalidReturn" });
+  }
+  storeReturn(sessionStorage, tx);
+  expect(
+    consumeReturn(
+      config,
+      LOCAL_REDIRECT + "?error=other&state=" + secrets.state,
+      sessionStorage,
+      vi.fn(),
+      now,
+    ),
+  ).toEqual({ draft, error: "invalidReturn" });
+  storeReturn(sessionStorage, tx);
+  expect(
+    consumeReturn(
+      config,
+      callback,
+      sessionStorage,
+      () => {
+        throw new Error("blocked");
+      },
+      now,
+    ),
+  ).toEqual({ error: "invalidReturn" });
+  expect(
+    consumeReturn(config, LOCAL_REDIRECT, sessionStorage, vi.fn(), now),
+  ).toEqual({});
+  expect(() =>
+    storeReturn(sessionStorage, { ...tx, draft: { ...draft, tracks: [] } }),
+  ).toThrow();
+  expect(() =>
+    storeReturn(sessionStorage, {
+      ...tx,
+      draft: {
+        ...draft,
+        tracks: [{ ...draft.tracks[0], title: "x".repeat(2500001) }],
+      },
+    }),
+  ).toThrow();
+});
+
+test("inaccessible storage fails closed and never exchanges", () => {
+  const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  expect(consumeReturn(config, callback, sessionStorage, vi.fn(), now)).toEqual(
+    { error: "storage" },
+  );
+  expect(
+    consumeReturn(null, LOCAL_REDIRECT, sessionStorage, vi.fn(), now),
+  ).toEqual({});
+  read.mockRestore();
+  storeReturn(sessionStorage, tx);
+  const remove = vi
+    .spyOn(Storage.prototype, "removeItem")
+    .mockImplementation(() => {
+      throw new Error("blocked");
+    });
+  expect(consumeReturn(config, callback, sessionStorage, vi.fn(), now)).toEqual(
+    { error: "storage" },
+  );
+  remove.mockRestore();
+});
+
+test("token validation rejects malformed responses and never calls profile", async () => {
+  for (const value of [
+    null,
+    { ...token, access_token: "" },
+    { ...token, token_type: 1 },
+    { ...token, token_type: "other" },
+    { ...token, expires_in: "3600" },
+    { ...token, expires_in: 1.5 },
+    { ...token, expires_in: 0 },
+    { ...token, expires_in: 86401 },
+    { ...token, refresh_token: undefined },
+    { ...token, refresh_token: "\n" },
+    { ...token, scope: 3 },
+  ]) {
+    const { auth, request } = fixture();
+    request.mockResolvedValueOnce(ok(value));
+    await auth.resume({ code: "abc", verifier: secrets.verifier });
+    expect(["token", "scopes"]).toContain(auth.getSnapshot().error);
+    expect(request).toHaveBeenCalledTimes(1);
+  }
+  for (const value of [null, { id: "" }, { id: 123 }]) {
+    const { auth, request } = fixture();
+    request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(ok(value));
+    await auth.resume({ code: "abc", verifier: secrets.verifier });
+    expect(auth.getSnapshot().error).toBe("profile");
+  }
+  const { auth, request } = fixture();
+  request
+    .mockResolvedValueOnce(ok(token))
+    .mockResolvedValueOnce(new Response("", { status: 401 }))
+    .mockResolvedValueOnce(ok(token))
+    .mockResolvedValueOnce(new Response("", { status: 401 }));
+  await auth.resume({ code: "abc", verifier: secrets.verifier });
+  expect(auth.getSnapshot().error).toBe("unauthorized");
+  expect(request).toHaveBeenCalledTimes(4);
+});

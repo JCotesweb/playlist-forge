@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.4.0 (en preparación)
+
+### Etapa 5.7 — conexión local pendiente de validación real
+
+- Authorization Code con PKCE S256, state y retorno temporal de borrador.
+- Gestión de tokens exclusivamente en memoria, caducidad, renovación y desconexión.
+- Comprobación de acceso a /me y tratamiento de permisos, errores y cuotas.
+- OAuth bloqueado en compilación de producción. Sin búsqueda ni escritura de playlists.
+
 ## 0.3.0 (en preparación)
 
 ### Etapa 5.6

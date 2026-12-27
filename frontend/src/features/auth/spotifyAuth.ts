@@ -1,0 +1,309 @@
+import type { PlaylistDraft } from "../../domain/track";
+import {
+  authorizeUrl,
+  challengeFor,
+  PRIVATE_SCOPES,
+  randomSecret,
+  type OAuthConfig,
+} from "./pkce";
+import {
+  clearReturn,
+  storeReturn,
+  type OAuthReturn,
+  type ReturnError,
+} from "./oauthReturn";
+
+type Failure =
+  | ReturnError
+  | "network"
+  | "token"
+  | "scopes"
+  | "forbidden"
+  | "limited"
+  | "quota"
+  | "unauthorized"
+  | "profile";
+export type AuthView = {
+  status:
+    "idle" | "preparing" | "redirecting" | "checking" | "connected" | "error";
+  error?: Failure;
+  name?: string;
+};
+interface Session {
+  access: string;
+  refresh: string;
+  expiresAt: number;
+  scopes: string[];
+}
+interface Dependencies {
+  storage: Storage;
+  navigate: (url: string) => void;
+  request: typeof fetch;
+  now: () => number;
+}
+
+const TOKEN = "https://accounts.spotify.com/api/token";
+const PROFILE = "https://api.spotify.com/v1/me";
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value && typeof value === "object" && !Array.isArray(value));
+const isToken = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 8192 &&
+  !/[^\x21-\x7e]/u.test(value);
+class AuthFailure extends Error {
+  constructor(readonly reason: Failure) {
+    super(reason);
+  }
+}
+
+function parseSession(
+  value: unknown,
+  now: number,
+  previous?: Session,
+): Session {
+  if (
+    !isRecord(value) ||
+    !isToken(value.access_token) ||
+    typeof value.token_type !== "string" ||
+    value.token_type.toLowerCase() !== "bearer" ||
+    typeof value.expires_in !== "number" ||
+    !Number.isSafeInteger(value.expires_in) ||
+    value.expires_in <= 0 ||
+    value.expires_in > 86400
+  )
+    throw new AuthFailure("token");
+  const refresh =
+    value.refresh_token === undefined ? previous?.refresh : value.refresh_token;
+  if (!isToken(refresh)) throw new AuthFailure("token");
+  if (value.scope !== undefined && typeof value.scope !== "string")
+    throw new AuthFailure("scopes");
+  const scopes =
+    typeof value.scope === "string"
+      ? value.scope.split(/\s+/u).filter(Boolean)
+      : (previous?.scopes ?? []);
+  if (!PRIVATE_SCOPES.every((scope) => scopes.includes(scope)))
+    throw new AuthFailure("scopes");
+  return {
+    access: value.access_token,
+    refresh,
+    expiresAt: now + value.expires_in * 1000,
+    scopes,
+  };
+}
+
+/** Tokens and profile exist only in this object in memory, never in React props, storage or logs. */
+export class SpotifyAuth {
+  #session: Session | null = null;
+  #view: AuthView = { status: "idle" };
+  #listeners = new Set<() => void>();
+  #generation = 0;
+  #controller: AbortController | null = null;
+  #retryAt = 0;
+  #quotaExhausted = false;
+  #resumeUsed = false;
+  constructor(
+    private readonly config: OAuthConfig,
+    private readonly deps: Dependencies,
+  ) {}
+  getSnapshot = (): AuthView => this.#view;
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+  #publish(view: AuthView) {
+    this.#view = view;
+    this.#listeners.forEach((listener) => listener());
+  }
+  #busy() {
+    return ["preparing", "redirecting", "checking"].includes(this.#view.status);
+  }
+  #allowed() {
+    if (this.#quotaExhausted) {
+      this.#publish({ status: "error", error: "quota" });
+      return false;
+    }
+    if (this.deps.now() < this.#retryAt) {
+      this.#publish({ status: "error", error: "limited" });
+      return false;
+    }
+    return true;
+  }
+  disconnect = () => {
+    ++this.#generation;
+    this.#controller?.abort();
+    this.#controller = null;
+    this.#session = null;
+    clearReturn(this.deps.storage);
+    this.#publish({ status: "idle" });
+  };
+  async begin(draft: PlaylistDraft) {
+    if (this.#busy() || this.#view.status === "connected" || !this.#allowed())
+      return;
+    const generation = ++this.#generation;
+    this.#publish({ status: "preparing" });
+    try {
+      const state = randomSecret();
+      const verifier = randomSecret();
+      const challenge = await challengeFor(verifier);
+      if (generation !== this.#generation) return;
+      storeReturn(this.deps.storage, {
+        config: this.config,
+        createdAt: this.deps.now(),
+        state,
+        verifier,
+        draft,
+      });
+      this.#publish({ status: "redirecting" });
+      this.deps.navigate(authorizeUrl(this.config, state, challenge));
+    } catch {
+      if (generation === this.#generation) {
+        clearReturn(this.deps.storage);
+        this.#publish({ status: "error", error: "storage" });
+      }
+    }
+  }
+  async resume(result: OAuthReturn) {
+    if (this.#resumeUsed) return;
+    this.#resumeUsed = true;
+    if (result.error) {
+      this.#publish({ status: "error", error: result.error });
+      return;
+    }
+    if (!result.code || !result.verifier || !this.#allowed()) return;
+    await this.#run(async (signal, generation) => {
+      const session = await this.#token(
+        new URLSearchParams({
+          grant_type: "authorization_code",
+          client_id: this.config.clientId,
+          code: result.code!,
+          redirect_uri: this.config.redirectUri,
+          code_verifier: result.verifier!,
+        }),
+        signal,
+      );
+      await this.#verify(session, signal, generation);
+    });
+  }
+  /** Used only by explicit verification; refresh early, and retry a 401 at most once. */
+  async checkAccess() {
+    if (this.#busy() || !this.#session || !this.#allowed()) return;
+    const session = this.#session;
+    await this.#run(async (signal, generation) => {
+      await this.#verify(session, signal, generation);
+    });
+  }
+  async #run(
+    operation: (signal: AbortSignal, generation: number) => Promise<void>,
+  ) {
+    const generation = ++this.#generation;
+    const controller = new AbortController();
+    this.#controller = controller;
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    this.#publish({ status: "checking" });
+    try {
+      await operation(controller.signal, generation);
+    } catch (error) {
+      if (generation === this.#generation) {
+        this.#session = null;
+        this.#publish({
+          status: "error",
+          error: error instanceof AuthFailure ? error.reason : "network",
+        });
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (generation === this.#generation) this.#controller = null;
+    }
+  }
+  async #request(url: string, init: RequestInit, signal: AbortSignal) {
+    if (signal.aborted) throw new AuthFailure("network");
+    return this.deps.request(url, {
+      ...init,
+      signal,
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+    });
+  }
+  async #checkStatus(response: Response, reason: Failure) {
+    if (response.status === 429) {
+      const header = response.headers.get("Retry-After");
+      const seconds = header && /^\d+$/.test(header) ? Number(header) : 60;
+      this.#retryAt = this.deps.now() + Math.max(60, seconds) * 1000;
+      const body: unknown = await response.json().catch(() => null);
+      if (
+        isRecord(body) &&
+        isRecord(body.error) &&
+        body.error.reason === "QUOTA_EXCEEDED"
+      ) {
+        this.#quotaExhausted = true;
+        throw new AuthFailure("quota");
+      }
+      throw new AuthFailure("limited");
+    }
+    if (response.status === 403) throw new AuthFailure("forbidden");
+    if (response.status === 401) throw new AuthFailure("unauthorized");
+    if (!response.ok) throw new AuthFailure(reason);
+  }
+  async #token(body: URLSearchParams, signal: AbortSignal, previous?: Session) {
+    const response = await this.#request(
+      TOKEN,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      },
+      signal,
+    );
+    await this.#checkStatus(response, "token");
+    return parseSession(await response.json(), this.deps.now(), previous);
+  }
+  #refresh(session: Session, signal: AbortSignal) {
+    return this.#token(
+      new URLSearchParams({
+        grant_type: "refresh_token",
+        client_id: this.config.clientId,
+        refresh_token: session.refresh,
+      }),
+      signal,
+      session,
+    );
+  }
+  #profile(session: Session, signal: AbortSignal) {
+    return this.#request(
+      PROFILE,
+      { method: "GET", headers: { Authorization: "Bearer " + session.access } },
+      signal,
+    );
+  }
+  async #verify(session: Session, signal: AbortSignal, generation: number) {
+    let current = session;
+    const expired = current.expiresAt <= this.deps.now() + 60000;
+    if (expired) current = await this.#refresh(current, signal);
+    let response = await this.#profile(current, signal);
+    if (response.status === 401 && !expired) {
+      current = await this.#refresh(current, signal);
+      response = await this.#profile(current, signal);
+    }
+    await this.#checkStatus(response, "profile");
+    const profile: unknown = await response.json();
+    if (
+      !isRecord(profile) ||
+      typeof profile.id !== "string" ||
+      !profile.id.trim()
+    )
+      throw new AuthFailure("profile");
+    if (generation !== this.#generation) return;
+    if (signal.aborted) throw new AuthFailure("network");
+    this.#session = current;
+    this.#publish({
+      status: "connected",
+      name:
+        typeof profile.display_name === "string"
+          ? profile.display_name.slice(0, 200)
+          : undefined,
+    });
+  }
+}

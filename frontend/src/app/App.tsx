@@ -1,3 +1,6 @@
+import type { SpotifyAuth, AuthView } from "../features/auth/spotifyAuth";
+import type { PlaylistDraft } from "../domain/track";
+import { AuthControls, AuthStatus } from "../features/auth/AuthControls";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import { createI18n } from "../i18n/createI18n";
 import { PreferenceControls } from "../features/preferences/PreferenceControls";
@@ -8,7 +11,13 @@ import {
   savePreferences,
   type Preferences,
 } from "../features/preferences/preferencesService";
-import { useEffect, useReducer, useRef, useState } from "react";
+import {
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { TextImport } from "../features/importer/TextImport";
 import { CsvImport, type CsvSelection } from "../features/importer/CsvImport";
 import { readCsvFile } from "../features/importer/csvImportService";
@@ -25,7 +34,19 @@ const steps = [
   "stepFinish",
 ] as const;
 
-export function App() {
+interface AuthProps {
+  auth?: SpotifyAuth | null;
+  restoredDraft?: PlaylistDraft;
+  invalidCallback?: boolean;
+}
+const idleView: AuthView = { status: "idle" };
+const noSubscribe = () => () => {};
+const noSnapshot = () => idleView;
+export function App({
+  auth = null,
+  restoredDraft,
+  invalidCallback = false,
+}: AuthProps = {}) {
   const [preferences, setPreferences] = useState(readPreferences);
   const [i18n] = useState(() =>
     createI18n(resolveLanguage(preferences.language, browserLanguages())),
@@ -60,6 +81,9 @@ export function App() {
       <PlaylistWorkflow
         preferences={preferences}
         onPreferencesChange={updatePreferences}
+        auth={auth}
+        restoredDraft={restoredDraft}
+        invalidCallback={invalidCallback}
       />
     </I18nextProvider>
   );
@@ -68,13 +92,29 @@ export function App() {
 function PlaylistWorkflow({
   preferences,
   onPreferencesChange,
+  auth,
+  restoredDraft,
+  invalidCallback,
 }: {
   preferences: Preferences;
   onPreferencesChange: (value: Preferences) => void;
-}) {
+} & AuthProps) {
   const { t } = useTranslation();
-  const [state, dispatch] = useReducer(draftReducer, initialDraft);
-  const [method, setMethod] = useState<"text" | "csv">("text");
+  const [state, dispatch] = useReducer(draftReducer, restoredDraft, (draft) =>
+    draft ? { ...initialDraft, draft } : initialDraft,
+  );
+  const authView = useSyncExternalStore(
+    auth?.subscribe ?? noSubscribe,
+    auth?.getSnapshot ?? noSnapshot,
+  );
+  const authBusy = ["preparing", "redirecting", "checking"].includes(
+    authView.status,
+  );
+  const [method, setMethod] = useState<"text" | "csv">(
+    restoredDraft?.tracks.some((track) => track.source === "csv")
+      ? "csv"
+      : "text",
+  );
   const [csv, setCsv] = useState<CsvSelection | null>(null);
   const requestId = useRef<string | null>(null);
   const step = state.draft?.currentStep ?? "import";
@@ -88,12 +128,13 @@ function PlaylistWorkflow({
   useEffect(() => {
     if (!hasInput) return;
     function warn(event: BeforeUnloadEvent) {
+      if (auth?.getSnapshot().status === "redirecting") return;
       event.preventDefault();
       event.returnValue = true;
     }
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [hasInput]);
+  }, [hasInput, auth]);
 
   function reviewText() {
     if (state.draft && state.importedText === state.text) {
@@ -158,6 +199,10 @@ function PlaylistWorkflow({
           preferences={preferences}
           onChange={onPreferencesChange}
         />
+        {auth && <AuthStatus auth={auth} view={authView} />}
+        {!auth && invalidCallback && (
+          <p role="alert">{t("authError_invalidReturn")}</p>
+        )}
       </header>
       <nav aria-label={t("progress")}>
         <ol className="steps">
@@ -182,6 +227,12 @@ function PlaylistWorkflow({
       ) : step === "destination" && state.draft ? (
         <Destination
           count={state.draft.tracks.length}
+          authBusy={authBusy}
+          spotifyControls={
+            auth ? (
+              <AuthControls auth={auth} view={authView} draft={state.draft} />
+            ) : undefined
+          }
           onBack={() => dispatch({ type: "back" })}
           onExport={() => dispatch({ type: "next" })}
         />

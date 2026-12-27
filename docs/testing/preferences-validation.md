@@ -56,3 +56,5 @@
 GitHub Actions 52025450496, commit f298fe4975eaad677220b5ba2a5bb05a4f6ef504: npm run check superado; 40 de 44 E2E superadas, incluidas las comprobaciones axe de ambos idiomas y temas en los cuatro proyectos. Las cuatro pruebas fallidas se detuvieron en una consulta ambigua (la canción «Tema» y la etiqueta «Tema» coincidían). Se limita el selector al listado de canciones, manteniendo la aserción. Pendiente de repetir CI para validar el recorrido completo.
 
 Segunda ejecución remota 52026165868, commit 92a63ed52a6afd9d0c86a049f28e1b4973bec2f8: 40/44 E2E; la aserción de la canción ya supera la prueba. El selector de etiqueta «Tema» coincidía además con los botones de edición por sus nombres accesibles. Se acotan todos los controles de preferencias del escenario a combobox con nombre exacto. Pendiente de nueva ejecución.
+
+Tercera ejecución remota 52027339216, commit 9fbf5254f00ea36c67c206bca5baeb17d3eddbe7: 61/61 unitarias y de integración y 44/44 E2E superadas. Etapa 5.6 aprobada antes de iniciar la 5.7.

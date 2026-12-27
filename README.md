@@ -3,7 +3,7 @@
 Creación de listas de Spotify.
 
 Aplicación de portfolio, gratuita y no comercial, para preparar listas de canciones.
-Estado: 0.3.0 en preparación (etapa 5.6, pendiente de validación en GitHub). Importación de texto y CSV, edición, exportación local, español e inglés y temas disponibles. Autenticación pendiente. Sin llamadas a API.
+Estado: 0.4.0 en preparación (etapa 5.7). Modo público validado; OAuth preparado exclusivamente para pruebas locales autorizadas, pendiente de validación remota y real. En producción no hay llamadas a API.
 
 ## Desarrollo
 
@@ -22,3 +22,7 @@ La aplicación pública prepara listas de texto y CSV localmente. CSV: cabecera 
 No incluir credenciales, tokens ni claves en Git. No se configura despliegue automático en esta etapa. La licencia del código se decidirá con José.
 
 Ver docs/architecture/overview.md. La estructura crece por funcionalidades según el informe de arquitectura v1.0; los módulos aún no implementados no se crean vacíos.
+
+## Prueba local de Spotify (etapa 5.7)
+
+En el Dashboard verifica el nivel Personal y registra exactamente http://127.0.0.1:5173/playlist-forge/. Copia frontend/.env.example como frontend/.env.local y rellena VITE_SPOTIFY_CLIENT_ID con el identificador público. No añadas ningún Client Secret ni token. Ejecuta npm ci y npm run dev desde la raíz; abre la URI local, importa y revisa una lista pequeña, elige destino y pulsa Conectar con Spotify. La conexión se verifica mediante GET /me, sin crear listas ni buscar canciones. Desconectar elimina los tokens en memoria. Si quieres revocar el permiso, usa https://www.spotify.com/account/apps/. No subas .env.local. No está habilitado OAuth en Pages. Antes de publicar, exige revisión de seguridad del origen compartido y prueba real. Las pruebas E2E levantan un servidor local con ID ficticio; detén cualquier servidor de desarrollo existente antes de ejecutarlas.

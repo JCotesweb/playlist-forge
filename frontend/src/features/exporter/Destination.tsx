@@ -1,13 +1,21 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 interface Props {
   count: number;
+  authBusy?: boolean;
+  spotifyControls?: ReactNode;
   onBack: () => void;
   onExport: () => void;
 }
 
-export function Destination({ count, onBack, onExport }: Props) {
+export function Destination({
+  count,
+  onBack,
+  onExport,
+  authBusy = false,
+  spotifyControls,
+}: Props) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -25,7 +33,7 @@ export function Destination({ count, onBack, onExport }: Props) {
         <button
           type="button"
           className="primary"
-          disabled={!count}
+          disabled={!count || authBusy}
           onClick={onExport}
         >
           {t("export")}
@@ -33,10 +41,10 @@ export function Destination({ count, onBack, onExport }: Props) {
       </div>
       <div className="destination-option">
         <h3>{t("createSpotify")}</h3>
-        <p>{t("spotifyDisabled")}</p>
+        {spotifyControls ?? <p>{t("spotifyDisabled")}</p>}
       </div>
       <div className="actions">
-        <button type="button" onClick={onBack}>
+        <button type="button" disabled={authBusy} onClick={onBack}>
           {t("back")}
         </button>
       </div>

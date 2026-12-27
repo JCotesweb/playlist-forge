@@ -9,11 +9,20 @@ export default defineConfig({
   testDir: "./tests/e2e",
   forbidOnly: !!process.env.CI,
   use: { locale: "es-ES", baseURL: "http://127.0.0.1:4173/playlist-forge/" },
-  webServer: {
-    command: "npm run preview",
-    url: "http://127.0.0.1:4173/playlist-forge/",
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: "npm run preview",
+      url: "http://127.0.0.1:4173/playlist-forge/",
+      reuseExistingServer: !process.env.CI,
+    },
+    // Fake public Client ID exclusively for the dev-only OAuth simulation.
+    {
+      command: "npm run dev",
+      url: "http://127.0.0.1:5173/playlist-forge/",
+      reuseExistingServer: false,
+      env: { VITE_SPOTIFY_CLIENT_ID: "00000000000000000000000000000000" },
+    },
+  ],
   projects: [
     {
       name: "chromium",
