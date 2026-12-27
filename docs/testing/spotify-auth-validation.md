@@ -80,3 +80,7 @@
 - https://developer.spotify.com/personal/documentation/web-api/concepts/refresh-tokens
 - https://developer.spotify.com/personal/documentation/web-api/concepts/rate-limits-personal
 - https://developer.spotify.com/personal/documentation/web-api/reference/get-current-users-profile
+
+## Primera ejecución remota
+
+GitHub Actions 52029739395 (commit 0c2b30c8ed01a38b157acfeb154d7b548654608e): 75 pruebas unitarias/de integración y compilación correctas; 51/52 E2E. La prueba PKCE pasó en Chromium, Firefox y móvil. WebKit rechazó la simulación HTTP 302 en route.fulfill. Se sustituye únicamente la respuesta simulada por una página HTML que vuelve al callback local. Pendiente de nueva ejecución. La plantilla vacía frontend/.env.example no se subió; crearla manualmente sin credenciales.

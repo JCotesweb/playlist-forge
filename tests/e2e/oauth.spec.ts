@@ -27,9 +27,14 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
     if (url.pathname === "/authorize") {
       authorize = url;
       const state = url.searchParams.get("state")!;
+      // WebKit cannot fulfill an intercepted request with HTTP 302.
+      // A mock authorization page returns to the same callback via navigation.
+      const callback =
+        local + "?code=fake-code&state=" + encodeURIComponent(state);
       return route.fulfill({
-        status: 302,
-        headers: { location: local + "?code=fake-code&state=" + state },
+        status: 200,
+        contentType: "text/html",
+        body: `<!doctype html><meta charset="UTF-8"><title>Mock authorization</title><script>window.location.replace(${JSON.stringify(callback)});</script>`,
       });
     }
     if (req.method() === "OPTIONS")
