@@ -48,6 +48,15 @@ export function PlaylistOutcome({
           })}
         </p>
       )}
+      {result.id && !busy && result.status !== "success" && (
+        <p>
+          {t(
+            result.insertionStarted
+              ? "playlistInsertionStarted"
+              : "playlistInsertionNotStarted",
+          )}
+        </p>
+      )}
       {result.reason && result.status !== "success" && (
         <p>
           {t("playlistReason_" + result.reason, {

@@ -308,7 +308,11 @@ test("malformed API responses, legacy track field, conflicts and snapshot change
     reason: "response",
   });
   request.mockResolvedValueOnce({ ...meta, public: true });
-  expect(await gateway.inspect(id, 1)).toEqual({ compatible: false, uris: [] });
+  expect(await gateway.inspect(id, 1)).toEqual({
+    compatible: false,
+    uris: [],
+    issue: "visibilityMismatch",
+  });
   request.mockResolvedValueOnce({ ...meta, owner: null });
   await expect(gateway.inspect(id, 1)).rejects.toMatchObject({
     reason: "response",
@@ -324,6 +328,7 @@ test("malformed API responses, legacy track field, conflicts and snapshot change
   expect(await gateway.inspect(id, 1)).toEqual({
     compatible: false,
     uris: [first],
+    issue: "snapshotChanged",
   });
   for (const row of [
     null,
@@ -337,6 +342,7 @@ test("malformed API responses, legacy track field, conflicts and snapshot change
     expect(await gateway.inspect(id, 1)).toEqual({
       compatible: false,
       uris: [],
+      issue: "invalidItem",
     });
   }
   request.mockResolvedValueOnce(meta).mockResolvedValueOnce({
@@ -344,11 +350,62 @@ test("malformed API responses, legacy track field, conflicts and snapshot change
     offset: 0,
     items: [{ item: { uri: first } }, { item: { uri: second } }],
   });
-  expect(await gateway.inspect(id, 1)).toEqual({ compatible: false, uris: [] });
+  expect(await gateway.inspect(id, 1)).toEqual({
+    compatible: false,
+    uris: [],
+    issue: "unexpectedCount",
+  });
   request
     .mockResolvedValueOnce(meta)
     .mockResolvedValueOnce({ total: 1, offset: 0, items: [] });
   await expect(gateway.inspect(id, 1)).rejects.toMatchObject({
     reason: "response",
   });
+});
+
+test.each([
+  [{ ...meta, owner: { id: "another" } }, "ownerMismatch"],
+  [{ ...meta, public: true }, "visibilityMismatch"],
+  [{ ...meta, public: null }, "visibilityMismatch"],
+  [{ ...meta, collaborative: true }, "collaborationMismatch"],
+])(
+  "preflight conflict exposes the reason without dispatching insertion",
+  async (metadata, reason) => {
+    const request = vi.fn<Parameters<typeof playlistGateway>[0]>();
+    request.mockResolvedValueOnce({ id }).mockResolvedValueOnce(metadata);
+    const operation = new PlaylistOperation(plan, vi.fn());
+    await operation.start(playlistGateway(request, owner));
+    expect(operation.result).toMatchObject({
+      status: "conflict",
+      reason,
+      acknowledged: 0,
+      insertionStarted: false,
+      canResume: false,
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(
+      request.mock.calls.filter((call) => call[1] === "POST"),
+    ).toHaveLength(1);
+  },
+);
+
+test("snapshot change on final verification identifies the insertion phase", async () => {
+  const { gateway, operation } = fixture();
+  vi.mocked(gateway.inspect)
+    .mockResolvedValueOnce({ compatible: true, uris: [] })
+    .mockResolvedValueOnce({
+      compatible: false,
+      uris: [...plan.uris],
+      issue: "snapshotChanged",
+    });
+  await operation.start(gateway);
+  expect(operation.result).toMatchObject({
+    status: "conflict",
+    reason: "snapshotChanged",
+    acknowledged: 3,
+    insertionStarted: true,
+    canResume: false,
+  });
+  await operation.resume(gateway);
+  expect(gateway.append).toHaveBeenCalledTimes(1);
 });

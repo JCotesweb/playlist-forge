@@ -78,6 +78,7 @@ export interface PlaylistResult {
   expected: number;
   omitted: number;
   acknowledged: number;
+  insertionStarted: boolean;
   verified?: number;
   canResume: boolean;
   reason?: string;
@@ -93,13 +94,25 @@ export class PlaylistFailure extends Error {
   }
 }
 
+export type PlaylistCheckIssue =
+  | "ownerMismatch"
+  | "visibilityMismatch"
+  | "collaborationMismatch"
+  | "snapshotChanged"
+  | "unexpectedCount"
+  | "invalidItem";
+
 export interface PlaylistGateway {
   create(plan: PlaylistPlan): Promise<string>;
   append(id: string, uris: readonly string[]): Promise<void>;
   inspect(
     id: string,
     maximum: number,
-  ): Promise<{ compatible: boolean; uris: string[] }>;
+  ): Promise<{
+    compatible: boolean;
+    uris: string[];
+    issue?: PlaylistCheckIssue;
+  }>;
 }
 
 const failure = (error: unknown) =>
@@ -126,6 +139,7 @@ export class PlaylistOperation {
       expected: plan.uris.length,
       omitted: plan.omitted,
       acknowledged: 0,
+      insertionStarted: false,
       canResume: false,
     };
   }
@@ -163,7 +177,7 @@ export class PlaylistOperation {
       if (current === 0) await this.#append(gateway, 0);
       else if (current !== undefined) {
         this.#safeResume = false;
-        this.#set({ status: "conflict", reason: "mismatch" });
+        this.#set({ status: "conflict", reason: "initialContent" });
       }
     } finally {
       this.#running = false;
@@ -206,6 +220,7 @@ export class PlaylistOperation {
     this.#safeResume = false;
     this.#set({
       status: "adding",
+      insertionStarted: true,
       acknowledged: start,
       verified: undefined,
       reason: undefined,
@@ -238,7 +253,10 @@ export class PlaylistOperation {
       );
       if (!actual.compatible || !exactPrefix(actual.uris, this.#plan.uris)) {
         this.#safeResume = false;
-        this.#set({ status: "conflict", reason: "mismatch" });
+        this.#set({
+          status: "conflict",
+          reason: actual.issue ?? "mismatch",
+        });
         return;
       }
       const verified = actual.uris.length;
