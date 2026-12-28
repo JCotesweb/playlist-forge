@@ -19,7 +19,7 @@ export function validatedDraft(value: unknown): PlaylistDraft | null {
     !isRecord(value) ||
     !isId(value.id) ||
     !isString(value.name) ||
-    value.visibility !== "private" ||
+    value.visibility !== "public" ||
     value.currentStep !== "destination" ||
     !isPositiveInt(value.revision) ||
     !Array.isArray(value.tracks) ||
@@ -67,7 +67,7 @@ export function validatedDraft(value: unknown): PlaylistDraft | null {
   return {
     id: value.id,
     name: value.name,
-    visibility: "private",
+    visibility: "public",
     currentStep: "destination",
     revision: value.revision,
     tracks,

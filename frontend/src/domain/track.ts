@@ -16,7 +16,7 @@ export interface PlaylistDraft {
   id: string;
   name: string;
   description?: string;
-  visibility: "private" | "public";
+  visibility: "public";
   tracks: Track[];
   currentStep: "import" | "review" | "destination" | "finish";
   revision: number;

@@ -3,7 +3,7 @@
 Creación de listas de Spotify.
 
 Aplicación de portfolio, gratuita y no comercial, para preparar listas de canciones.
-Estado: 0.5.0 en preparación (etapa 5.9). Modo público, OAuth y búsqueda local validados. Creación de playlists privadas implementada, pendiente de validación remota y real. En producción no hay llamadas a API.
+Estado: 0.5.0 en preparación (etapa 5.9). Modo público, OAuth y búsqueda local validados. Creación de playlists públicas implementada; nueva validación real pendiente. En producción no hay llamadas a API.
 
 ## Desarrollo
 
@@ -31,6 +31,6 @@ En el Dashboard verifica el nivel Personal y registra exactamente http://127.0.0
 
 Una vez verificada la conexión local, pulsa Buscar siguiente tanda. Se consultan hasta 25 canciones por acción y 10 candidatos por canción, secuencialmente; el límite del borrador sigue en 1.000. Revisa las alternativas, selecciona manualmente si procede o confirma la exclusión de Spotify. La exportación sigue usando exclusivamente las entradas originales. Los resultados se pierden al salir del paso, verificar el acceso de nuevo, desconectar o recargar. No hay escritura mientras se buscan coincidencias. Ver docs/testing/matching-validation.md.
 
-## Creación privada (etapa 5.9)
+## Creación de playlists públicas (etapa 5.9)
 
-Después de confirmar coincidencias, escribe un nombre y una descripción opcional. Revisa las canciones omitidas y pulsa Revisar creación; solo Confirmar y crear playlist inicia la escritura. La lista se crea privada, no colaborativa, con las canciones confirmadas en orden. Se comprueba la propiedad y visibilidad antes de insertar, y el contenido ordenado y la privacidad al finalizar. Si la respuesta de creación se pierde, comprueba tu biblioteca de Spotify: no se repetirá automáticamente. Al conectar se solicita además playlist-modify-public exclusivamente para corregir la visibilidad de la playlist recién creada si Spotify la devuelve pública: solo tras verificar propiedad, ausencia de colaboración y contenido vacío estable se intenta PUT public=false una única vez, y se verifica de nuevo antes de insertar. Si el permiso no se concede, la operación falla o no se confirma la privacidad, haz privada la lista existente en Spotify y vuelve a comprobarla sin desconectar ni recargar. Solo se ofrecerá añadir las canciones si todavía no se inició la inserción y se verifica que la lista es propia, privada, no colaborativa, vacía y estable. Si una inserción se rechaza, solo se permite reanudar explícitamente tras verificar el prefijo exacto aceptado; una inserción de resultado incierto no se repite. El registro temporal de creación se pierde al desconectar o recargar. Ver docs/testing/playlist-validation.md.
+Después de confirmar coincidencias, escribe un nombre y una descripción opcional. Revisa las canciones omitidas y confirma explícitamente. Se solicita una playlist pública no colaborativa, que puede ser accesible a otras personas. Solo se solicita playlist-modify-public; no existe opción privada ni cambio de visibilidad. Se comprueba propietario, contenido vacío, ausencia de colaboración y snapshot estable antes de insertar, y contenido ordenado al finalizar. Una escritura incierta no se repite. Ver docs/testing/playlist-validation.md.

@@ -2,13 +2,12 @@
 
 ## 0.5.0 (en preparación)
 
-### Etapa 5.9 — creación privada local
+### Etapa 5.9 — creación pública local
 
 - Configuración de nombre, descripción opcional y confirmación de canciones omitidas.
-- Creación privada no colaborativa, escritura por lotes de hasta 100 y verificación de propiedad, privacidad, orden y duplicados.
+- Creación pública no colaborativa, escritura por lotes de hasta 100 y verificación de propiedad, orden y duplicados.
 - Resultados comprobados, parciales, conflictivos o inciertos; reanudación explícita de rechazos verificados, sin repetir escrituras dudosas.
-- Recuperación explícita de una playlist recién creada que Spotify devolvió como no privada: tras hacerla privada y comprobar que está vacía, puede añadirse el contenido sin crear otra lista.
-- Permiso adicional playlist-modify-public para una única corrección de privacidad de la playlist recién creada; verificación previa y posterior, recuperación manual si no se concede o no se confirma el cambio.
+- Tras la prueba real fallida de privacidad automática, José aprueba eliminar la opción privada y sus permisos. Solo se solicita playlist-modify-public; se elimina la comprobación de visibilidad como requisito de inserción y todo cambio de visibilidad.
 - Sin dependencias nuevas ni integración pública activa.
 
 ## 0.4.0

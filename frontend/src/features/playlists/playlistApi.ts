@@ -12,9 +12,8 @@ const record = (value: unknown): value is Record<string, unknown> =>
   Boolean(value && typeof value === "object" && !Array.isArray(value));
 type Request = (
   url: string,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST",
   body?: unknown,
-  privacyRepair?: boolean,
 ) => Promise<unknown>;
 const path = (id: string) => {
   if (!validPlaylistId(id)) throw new PlaylistFailure("validation", true);
@@ -29,7 +28,6 @@ function metadata(value: unknown, id: string, owner: string) {
     value.id !== id ||
     !record(value.owner) ||
     typeof value.owner.id !== "string" ||
-    (typeof value.public !== "boolean" && value.public !== null) ||
     typeof value.collaborative !== "boolean" ||
     !snapshot(value.snapshot_id)
   )
@@ -37,8 +35,7 @@ function metadata(value: unknown, id: string, owner: string) {
   let issue: PlaylistCheckIssue | undefined;
   if (value.owner.id !== owner) issue = "ownerMismatch";
   else if (value.collaborative !== false) issue = "collaborationMismatch";
-  else if (value.public !== false) issue = "visibilityMismatch";
-  return { issue, snapshot: value.snapshot_id, visibility: value.public };
+  return { issue, snapshot: value.snapshot_id };
 }
 
 function page(value: unknown, offset: number, total?: number) {
@@ -72,15 +69,12 @@ function page(value: unknown, offset: number, total?: number) {
 export function playlistGateway(
   request: Request,
   owner: string,
-  allowPrivacyRepair = false,
 ): PlaylistGateway {
-  let createdId: string | undefined;
-  let repairAttempted = false;
   const metaUrl = (id: string) =>
     path(id) +
     "?" +
     new URLSearchParams({
-      fields: "id,owner(id),public,collaborative,snapshot_id",
+      fields: "id,owner(id),collaborative,snapshot_id",
     });
   const itemsUrl = (id: string, offset: number) =>
     path(id) +
@@ -95,48 +89,13 @@ export function playlistGateway(
       const value = await request(API + "/me/playlists", "POST", {
         name: plan.name,
         description: plan.description,
-        public: false,
+        public: true,
         collaborative: false,
       });
       if (!record(value) || !validPlaylistId(value.id))
         throw new PlaylistFailure("response");
-      createdId = value.id;
       return value.id;
     },
-    ...(allowPrivacyRepair
-      ? {
-          async repairPrivacy(id: string) {
-            if (id !== createdId || repairAttempted)
-              throw new PlaylistFailure("validation", true);
-            repairAttempted = true;
-            const readMeta = async () => {
-              const result = metadata(
-                await request(metaUrl(id), "GET", undefined, true),
-                id,
-                owner,
-              );
-              if (result.issue && result.issue !== "visibilityMismatch")
-                throw new PlaylistFailure(result.issue, true);
-              return result;
-            };
-            const before = await readMeta();
-            // Null or already-private does not justify a visibility write.
-            if (before.visibility !== true) return false;
-            const current = page(
-              await request(itemsUrl(id, 0), "GET", undefined, true),
-              0,
-            );
-            if (current.total !== 0)
-              throw new PlaylistFailure("initialContent", true);
-            const after = await readMeta();
-            if (before.snapshot !== after.snapshot)
-              throw new PlaylistFailure("snapshotChanged", true);
-            if (after.visibility !== true) return false;
-            await request(path(id), "PUT", { public: false }, true);
-            return true;
-          },
-        }
-      : {}),
     async append(id, uris) {
       if (
         !uris.length ||

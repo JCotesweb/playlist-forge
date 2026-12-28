@@ -66,16 +66,6 @@ export function PlaylistOutcome({
           })}
         </p>
       )}
-      {!busy &&
-        !result.insertionStarted &&
-        result.reason === "visibilityMismatch" && (
-          <p>
-            {result.privacyRepairFailed
-              ? t("playlistPrivacyAutomaticFailed") + " "
-              : ""}
-            {t("playlistVisibilityRecovery")}
-          </p>
-        )}
       {result.id && (
         <>
           <div className="spotify-attribution">

@@ -19,7 +19,7 @@ afterEach(() => {
 const draft: PlaylistDraft = {
   id: "draft",
   name: "",
-  visibility: "private",
+  visibility: "public",
   currentStep: "destination",
   revision: 1,
   tracks: [{ id: "one", title: "Tema", source: "manual" }],
@@ -28,7 +28,7 @@ const config = { clientId: "a".repeat(32), redirectUri: LOCAL_REDIRECT };
 const token = {
   access_token: "fake",
   refresh_token: "fake-r",
-  scope: "playlist-modify-private playlist-read-private",
+  scope: "playlist-modify-public",
   token_type: "Bearer",
   expires_in: 3600,
 };
@@ -319,7 +319,7 @@ test("manual choice, explicit exclusion, cancellation and restoring a match are 
   expect(request).toHaveBeenCalledTimes(3);
 });
 
-test("playlist creation requires explicit confirmation, omits unresolved songs, verifies privacy and order", async () => {
+test("playlist creation requires explicit confirmation, omits unresolved songs, verifies ownership and order", async () => {
   const request = vi.fn<typeof fetch>();
   const row = {
     id: "a".repeat(22),
@@ -332,7 +332,7 @@ test("playlist creation requires explicit confirmation, omits unresolved songs, 
   const meta = {
     id,
     owner: { id: "test" },
-    public: false,
+    public: true,
     collaborative: false,
     snapshot_id: "s",
   };
@@ -403,7 +403,7 @@ test("playlist creation requires explicit confirmation, omits unresolved songs, 
   fireEvent.click(
     within(
       screen.getByRole("region", {
-        name: "¿Crear playlist privada en Spotify?",
+        name: "¿Crear playlist pública en Spotify?",
       }),
     ).getByRole("button", { name: "Cancelar" }),
   );
@@ -426,7 +426,7 @@ test("playlist creation requires explicit confirmation, omits unresolved songs, 
     );
   });
   expect(
-    screen.getByText("Playlist privada creada y verificada."),
+    screen.getByText("Playlist creada y canciones verificadas."),
   ).toBeTruthy();
   expect(
     screen.getByText("Canciones verificadas en orden: 1 de 1."),

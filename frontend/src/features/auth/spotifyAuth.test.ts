@@ -20,7 +20,7 @@ const config = { clientId: "a".repeat(32), redirectUri: LOCAL_REDIRECT };
 const draft: PlaylistDraft = {
   id: "draft-1",
   name: "",
-  visibility: "private",
+  visibility: "public",
   currentStep: "destination",
   revision: 1,
   tracks: [
@@ -57,8 +57,7 @@ test("local only config, fixed PKCE S256 endpoint and exact scopes", async () =>
     client_id: config.clientId,
     response_type: "code",
     redirect_uri: LOCAL_REDIRECT,
-    scope:
-      "playlist-modify-private playlist-read-private playlist-modify-public",
+    scope: "playlist-modify-public",
     state: secrets.state,
     code_challenge_method: "S256",
     code_challenge: "challenge",
@@ -151,7 +150,7 @@ const token = {
   refresh_token: "refresh-example",
   token_type: "Bearer",
   expires_in: 3600,
-  scope: "playlist-modify-private playlist-read-private",
+  scope: "playlist-modify-public",
 };
 const ok = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200 });
@@ -314,7 +313,7 @@ test("return validation rejects each malformed field and never preserves unappro
     [],
     { ...draft, id: "" },
     { ...draft, name: 3 },
-    { ...draft, visibility: "public" },
+    { ...draft, visibility: "private" },
     { ...draft, currentStep: "review" },
     { ...draft, revision: 0 },
     { ...draft, tracks: null },
@@ -587,7 +586,7 @@ test("search handles malformed result and revoked access", async () => {
 const playlistId = "P".repeat(22);
 const playlistUri = "spotify:track:" + "a".repeat(22);
 const playlistPlan = {
-  name: "Private test",
+  name: "Public test",
   description: "",
   uris: [playlistUri],
   omitted: 1,
@@ -595,7 +594,7 @@ const playlistPlan = {
 const playlistMeta = {
   id: playlistId,
   owner: { id: profile.id },
-  public: false,
+  public: true,
   collaborative: false,
   snapshot_id: "test-snapshot",
 };
@@ -608,13 +607,13 @@ const playlistPage = (uris: string[]) =>
     items: uris.map((uri) => ({ item: { uri } })),
   });
 
-test("playlist writes are guarded, fixed, private, sequential and verified, with no token leak", async () => {
+test("playlist writes are guarded, fixed, public, sequential and verified, with no token leak", async () => {
   const { auth, request, advance } = fixture();
-  await auth.createPrivatePlaylist(playlistPlan);
+  await auth.createPlaylist(playlistPlan);
   expect(request).not.toHaveBeenCalled();
   request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(ok(profile));
   await auth.resume({ code: "abc", verifier: secrets.verifier });
-  await auth.createPrivatePlaylist({ ...playlistPlan, uris: [] });
+  await auth.createPlaylist({ ...playlistPlan, uris: [] });
   expect(request).toHaveBeenCalledTimes(2);
   advance(3590000);
   request
@@ -628,8 +627,8 @@ test("playlist writes are guarded, fixed, private, sequential and verified, with
     .mockResolvedValueOnce(playlistPage([playlistUri]))
     .mockResolvedValueOnce(ok(playlistMeta));
   await Promise.all([
-    auth.createPrivatePlaylist(playlistPlan),
-    auth.createPrivatePlaylist(playlistPlan),
+    auth.createPlaylist(playlistPlan),
+    auth.createPlaylist(playlistPlan),
   ]);
   expect(auth.getSnapshot().playlist).toMatchObject({
     status: "success",
@@ -647,9 +646,9 @@ test("playlist writes are guarded, fixed, private, sequential and verified, with
     [
       "https://api.spotify.com/v1/me/playlists",
       {
-        name: "Private test",
+        name: "Public test",
         description: "",
-        public: false,
+        public: true,
         collaborative: false,
       },
     ],
@@ -663,7 +662,7 @@ test("playlist writes are guarded, fixed, private, sequential and verified, with
   });
   expect(JSON.stringify(auth.getSnapshot())).not.toContain("new-access");
   expect(sessionStorage.length).toBe(0);
-  await auth.createPrivatePlaylist(playlistPlan);
+  await auth.createPlaylist(playlistPlan);
   expect(request).toHaveBeenCalledTimes(11);
   auth.clearCompletedPlaylist();
   expect(auth.getSnapshot().playlist).toBeUndefined();
@@ -676,12 +675,12 @@ test.each([401, 403, 429, 500])(
     request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(ok(profile));
     await auth.resume({ code: "abc", verifier: secrets.verifier });
     request.mockResolvedValueOnce(new Response("", { status }));
-    await auth.createPrivatePlaylist(playlistPlan);
+    await auth.createPlaylist(playlistPlan);
     expect(request).toHaveBeenCalledTimes(3);
     expect(auth.getSnapshot().playlist?.status).toBe(
       status === 500 ? "uncertain" : "failed",
     );
-    await auth.createPrivatePlaylist(playlistPlan);
+    await auth.createPlaylist(playlistPlan);
     await auth.checkCreatedPlaylist();
     await auth.resumeCreatedPlaylist();
     expect(request).toHaveBeenCalledTimes(3);
@@ -704,7 +703,7 @@ test("append rate limit stops writes, explicit verified resume only after cooldo
     .mockResolvedValueOnce(
       new Response("", { status: 429, headers: { "Retry-After": "120" } }),
     );
-  await auth.createPrivatePlaylist(playlistPlan);
+  await auth.createPlaylist(playlistPlan);
   expect(auth.getSnapshot().playlist).toMatchObject({
     status: "uncertain",
     id: playlistId,
@@ -746,7 +745,7 @@ test("uncertain creation after network failure and disconnect during late respon
   request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(ok(profile));
   await auth.resume({ code: "abc", verifier: secrets.verifier });
   request.mockRejectedValueOnce(new Error("network"));
-  await auth.createPrivatePlaylist(playlistPlan);
+  await auth.createPlaylist(playlistPlan);
   expect(auth.getSnapshot().playlist).toMatchObject({
     status: "uncertain",
     reason: "network",
@@ -766,7 +765,7 @@ test("uncertain creation after network failure and disconnect during late respon
         resolve = r;
       }),
   );
-  const pending = other.auth.createPrivatePlaylist(playlistPlan);
+  const pending = other.auth.createPlaylist(playlistPlan);
   expect(other.auth.getSnapshot().playlistBusy).toBe(true);
   other.auth.disconnect();
   resolve(created({ id: playlistId }));
@@ -774,71 +773,3 @@ test("uncertain creation after network failure and disconnect during late respon
   expect(other.auth.getSnapshot()).toEqual({ status: "idle" });
   expect(other.request).toHaveBeenCalledTimes(3);
 });
-
-test.each([200, 403])(
-  "automatic privacy update HTTP %i is checked before any insertion",
-  async (status) => {
-    const { auth, request } = fixture();
-    const publicMeta = { ...playlistMeta, public: true };
-    request
-      .mockResolvedValueOnce(
-        ok({ ...token, scope: token.scope + " playlist-modify-public" }),
-      )
-      .mockResolvedValueOnce(ok(profile));
-    await auth.resume({ code: "abc", verifier: secrets.verifier });
-    request
-      .mockResolvedValueOnce(created({ id: playlistId }))
-      .mockResolvedValueOnce(ok(publicMeta))
-      .mockResolvedValueOnce(ok(publicMeta))
-      .mockResolvedValueOnce(playlistPage([]))
-      .mockResolvedValueOnce(ok(publicMeta))
-      .mockResolvedValueOnce(new Response(null, { status }));
-    if (status === 200) {
-      request
-        .mockResolvedValueOnce(ok(playlistMeta))
-        .mockResolvedValueOnce(playlistPage([]))
-        .mockResolvedValueOnce(ok(playlistMeta))
-        .mockResolvedValueOnce(created({ snapshot_id: "new" }))
-        .mockResolvedValueOnce(ok(playlistMeta))
-        .mockResolvedValueOnce(playlistPage([playlistUri]))
-        .mockResolvedValueOnce(ok(playlistMeta));
-    }
-    await auth.createPrivatePlaylist(playlistPlan);
-    const puts = request.mock.calls.filter(
-      ([, init]) => init?.method === "PUT",
-    );
-    expect(puts).toHaveLength(1);
-    expect(puts[0][0]).toBe(
-      "https://api.spotify.com/v1/playlists/" + playlistId,
-    );
-    expect(JSON.parse(String(puts[0][1]?.body))).toEqual({ public: false });
-    expect(auth.getSnapshot().status).toBe("connected");
-    if (status === 403) {
-      expect(auth.getSnapshot().playlist).toMatchObject({
-        status: "conflict",
-        privacyRepairFailed: true,
-        insertionStarted: false,
-      });
-      expect(
-        request.mock.calls.filter(
-          ([url, init]) =>
-            String(url).endsWith("/items") && init?.method === "POST",
-        ),
-      ).toHaveLength(0);
-      request
-        .mockResolvedValueOnce(ok(playlistMeta))
-        .mockResolvedValueOnce(playlistPage([]))
-        .mockResolvedValueOnce(ok(playlistMeta));
-      await auth.checkCreatedPlaylist();
-      expect(auth.getSnapshot().playlist?.canResume).toBe(true);
-      expect(
-        request.mock.calls.filter(([, init]) => init?.method === "PUT"),
-      ).toHaveLength(1);
-    } else {
-      expect(auth.getSnapshot().playlist).toMatchObject({
-        status: "success",
-        verified: 1,
-      });
-    }
-  },
-);

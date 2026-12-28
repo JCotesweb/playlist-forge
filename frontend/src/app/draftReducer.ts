@@ -61,7 +61,7 @@ function acceptImport(state: DraftState, request: ImportRequest): DraftState {
     draft: {
       id: state.draft?.id ?? request.draftId,
       name: "",
-      visibility: "private",
+      visibility: "public",
       tracks: request.result.tracks,
       currentStep: "review",
       revision: (state.draft?.revision ?? 0) + 1,

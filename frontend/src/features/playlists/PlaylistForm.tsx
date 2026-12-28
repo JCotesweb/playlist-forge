@@ -43,7 +43,7 @@ export function PlaylistForm({
       aria-labelledby="playlist-form-title"
     >
       <h4 id="playlist-form-title">{t("playlistConfigure")}</h4>
-      <p>{t("playlistPrivateOnly")}</p>
+      <p>{t("playlistPublicOnly")}</p>
       <p role="status">
         {t("playlistSummary", {
           included: uris.length,
@@ -123,7 +123,7 @@ export function PlaylistForm({
               disabled={busy || !consentCurrent}
               onClick={() => {
                 if (!busy && consentCurrent)
-                  void auth.createPrivatePlaylist(confirmed);
+                  void auth.createPlaylist(confirmed);
               }}
             >
               {t("playlistConfirmAction")}
