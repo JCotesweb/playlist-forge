@@ -1,6 +1,6 @@
 # Validación etapa 5.9 — creación pública
 
-Fecha: 28 de diciembre de 2026. Estado: cambio a creación exclusivamente pública aprobado por José; pendiente validación del cambio y prueba real.
+Fecha: 28 de diciembre de 2026. Estado: cambio a creación exclusivamente pública aprobado por José; validación automatizada y prueba real superadas (main 39f321665a816b540fca9d37ad2d3c7a51198dbf).
 
 ## Contrato de creación
 
@@ -46,3 +46,9 @@ Resultados históricos previos al cambio de modalidad (no corresponden al nuevo 
 
 - El caso real anterior: Spotify mantuvo pública la playlist pese a pedir privacidad; la recuperación manual llegó a verificar 3/3, la automática quedó en 0/3. José decide eliminar esa modalidad.
 - Pruebas nuevas: public=true en creación; lectura con public true, false o null no bloquea la inserción por sí sola; se mantienen validación de propiedad, colaboración, contenido vacío, snapshot, cantidad y orden. No hay PUT de visibilidad. Se conserva el bloqueo de OAuth en producción.
+
+## Validación de la modalidad pública (28/12/2026)
+
+- GitHub Actions 52335339667: npm ci, npm run check y Playwright E2E completados correctamente para PR #6; 125 pruebas automatizadas locales.
+- Prueba real comunicada por José tras actualizar main: playlist creada y canciones verificadas, 3 incluidas, 0 omitidas, 3/3 verificadas en orden. Incidencia #2 cerrada.
+- La prueba real acredita este caso, no todos los volúmenes o situaciones de error. No se afirma verificar privacidad; modo privado fuera de alcance.

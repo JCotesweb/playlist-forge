@@ -1,3 +1,5 @@
+import { Brand } from "./Brand";
+import { HelpPanel } from "../features/help/HelpPanel";
 import { PlaylistOutcome } from "../features/playlists/PlaylistOutcome";
 import { MatchPanel } from "../features/matching/MatchPanel";
 import type { SpotifyAuth, AuthView } from "../features/auth/spotifyAuth";
@@ -199,11 +201,12 @@ function PlaylistWorkflow({
   return (
     <main className="shell">
       <header className="app-header">
-        <h1>Playlist Forge</h1>
+        <Brand />
         <PreferenceControls
           preferences={preferences}
           onChange={onPreferencesChange}
         />
+        <HelpPanel />
         {auth && <AuthStatus auth={auth} view={authView} />}
         {auth && <PlaylistOutcome auth={auth} view={authView} />}
         {!auth && invalidCallback && (

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>Playlist Forge</title>
+  <rect x="0" y="0" width="96" height="96" rx="18" fill="#14171c"/>
+  <g transform="translate(9 17) scale(.8)">
+    <path fill="#f5f3ef" fill-rule="evenodd" d="M7 5H73L65 19H1L7 5ZM11 9H17V15H11ZM7 23H78L66 36H1L7 23ZM11 27H17V33H11ZM7 40H64L57 48C49 57 57 63 71 67V71H9V67C22 63 27 57 20 53C15 51 9 52 2 52L7 40ZM11 43H17V49H11Z"/>
+    <path fill="#f97316" d="M73 5H95L80 19H65Z"/>
+  </g>
+</svg>

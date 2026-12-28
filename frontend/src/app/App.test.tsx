@@ -209,3 +209,15 @@ test("warns before abandoning text but removes the listener when it is cleared",
   window.dispatchEvent(empty);
   expect(empty.defaultPrevented).toBe(false);
 });
+
+test("help and privacy are available without replacing the draft", () => {
+  render(<App />);
+  const input = screen.getByRole("textbox", { name: "Lista de canciones" });
+  fireEvent.change(input, { target: { value: "A - Tema" } });
+  expect(screen.getByText("Ayuda y privacidad")).toBeTruthy();
+  expect(screen.getByText("Cómo preparar tu lista")).toBeTruthy();
+  expect(screen.getByText("Datos y privacidad")).toBeTruthy();
+  expect((input as HTMLTextAreaElement).value).toBe("A - Tema");
+  expect(localStorage.length).toBe(0);
+  expect(sessionStorage.length).toBe(0);
+});

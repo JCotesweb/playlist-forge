@@ -13,10 +13,9 @@
 - Never commit secrets, local environment files, access tokens or user data. Preserve existing production restrictions; do not enable public OAuth or Setlist.fm without the required approvals and validation. Keep the project free of unapproved costs.
 - Avoid broad rewrites that obscure a regression. Add a targeted failing regression test before correcting a reproducible defect. Do not mark an incident resolved until the relevant verification succeeds.
 
-## Current recovery priority (2026-12-28)
+## Current development status (2026-12-28)
 
-- Baseline: `main` commit `1ca88130be3e0388f704794ac54d52bf83881e72`, version 0.5.0 (stage 5.9, not approved for closure).
-- GitHub Actions run 52267974838 succeeded, including `npm run check` and Playwright E2E; this is evidence for automated checks, not a real Spotify account test.
-- Reported outstanding incident: playlists created during the user's real test contain no songs. Investigate matching, confirmed URIs, insertion responses and final verification without assuming the root cause. Use mocked API regression tests first; never print tokens or create real playlists without explicit authorization. A real user test may still be necessary.
-- Setlist.fm remains blocked and production Spotify access remains disabled under the approved constraints. Do not change these to simplify testing.
-- Prioritize restoring the existing behavior and confirming the real Spotify result before adding features or closing phase 5.
+- Baseline: main commit `39f321665a816b540fca9d37ad2d3c7a51198dbf`, version 0.5.0 (stage 5.9). CI run 52335339667 passed npm ci, check and Playwright E2E; José verified real playlist creation (3/3 ordered songs). Incident #2 is closed.
+- Approved scope: request public playlists only, using playlist-modify-public; no private mode, privacy repair or visibility requirement. Verify ownership, non-collaboration, empty initial content, snapshots, exact ordered tracks; never replay an uncertain write.
+- Stage 5.10: final branding, help/privacy in ES/EN and documentation; record tests, seek José's approval before closing phase 5.
+- Setlist.fm remains blocked and production Spotify access remains disabled under the approved constraints. Do not change these to simplify testing. Publication, license of the project code, review of hosting/origin and privacy, brand availability, real device and accessibility checks remain pending before publication.
