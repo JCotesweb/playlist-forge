@@ -4,6 +4,8 @@ export const PRIVATE_SCOPES = [
   "playlist-modify-private",
   "playlist-read-private",
 ] as const;
+export const PRIVACY_REPAIR_SCOPE = "playlist-modify-public";
+export const REQUESTED_SCOPES = [...PRIVATE_SCOPES, PRIVACY_REPAIR_SCOPE];
 
 export interface OAuthConfig {
   clientId: string;
@@ -55,7 +57,7 @@ export function authorizeUrl(
     client_id: config.clientId,
     response_type: "code",
     redirect_uri: config.redirectUri,
-    scope: PRIVATE_SCOPES.join(" "),
+    scope: REQUESTED_SCOPES.join(" "),
     state,
     code_challenge_method: "S256",
     code_challenge: challenge,

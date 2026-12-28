@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 const local = "http://127.0.0.1:5173/playlist-forge/";
 const headers = {
   "access-control-allow-origin": "http://127.0.0.1:5173",
-  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
   "access-control-allow-headers": "authorization, content-type",
 };
 const mockToken = {
@@ -18,6 +18,7 @@ async function localPlaylistFlow(
   page: Page,
   context: BrowserContext,
   startsPublic: boolean,
+  automaticPrivacy = false,
 ) {
   let authorize: URL | undefined;
   let exchange = 0;
@@ -27,6 +28,7 @@ async function localPlaylistFlow(
   const items: string[] = [];
   let creates = 0;
   let inserts = 0;
+  let privacyWrites = 0;
   let isPublic = startsPublic;
   await context.route("https://accounts.spotify.com/**", async (route) => {
     const req = route.request();
@@ -54,7 +56,13 @@ async function localPlaylistFlow(
     expect(body.get("code_verifier")).toMatch(/^[a-zA-Z0-9_-]{43}$/);
     expect(body.has("client_secret")).toBe(false);
     exchange++;
-    await route.fulfill({ status: 200, headers, json: mockToken });
+    await route.fulfill({
+      status: 200,
+      headers,
+      json: automaticPrivacy
+        ? { ...mockToken, scope: mockToken.scope + " playlist-modify-public" }
+        : mockToken,
+    });
   });
   await context.route("https://api.spotify.com/**", async (route) => {
     if (route.request().method() === "OPTIONS")
@@ -103,6 +111,15 @@ async function localPlaylistFlow(
     }
     const playlistPath = "/v1/playlists/" + playlistId;
     if (url.pathname === playlistPath) {
+      if (route.request().method() === "PUT") {
+        expect(automaticPrivacy).toBe(true);
+        expect(isPublic).toBe(true);
+        expect(items).toHaveLength(0);
+        expect(route.request().postDataJSON()).toEqual({ public: false });
+        privacyWrites++;
+        isPublic = false;
+        return route.fulfill({ status: 200, headers });
+      }
       expect(route.request().method()).toBe("GET");
       return route.fulfill({
         status: 200,
@@ -164,7 +181,9 @@ async function localPlaylistFlow(
       exact: true,
     }),
   ).toBeVisible();
-  expect(authorize?.searchParams.get("scope")).toBe(mockToken.scope);
+  expect(authorize?.searchParams.get("scope")).toBe(
+    mockToken.scope + " playlist-modify-public",
+  );
   expect(authorize?.searchParams.get("code_challenge_method")).toBe("S256");
   expect(exchange).toBe(1);
   expect(api).toBe(1);
@@ -232,7 +251,7 @@ async function localPlaylistFlow(
   await page
     .getByRole("button", { name: "Confirmar y crear playlist", exact: true })
     .click();
-  if (startsPublic) {
+  if (startsPublic && !automaticPrivacy) {
     await expect(
       page.getByText("Spotify no confirma que la playlist sea privada.", {
         exact: true,
@@ -272,6 +291,7 @@ async function localPlaylistFlow(
   ).toBeVisible();
   expect(creates).toBe(1);
   expect(inserts).toBe(1);
+  expect(privacyWrites).toBe(automaticPrivacy ? 1 : 0);
   expect(items).toEqual(["spotify:track:" + "a".repeat(22)]);
   await expect(
     page.getByRole("link", { name: "Abrir playlist en Spotify", exact: true }),
@@ -332,4 +352,11 @@ test("production build refuses OAuth callback and still allows public export", a
     page.getByRole("button", { name: "Revisar creación", exact: true }),
   ).toHaveCount(0);
   expect(requests).toBe(0);
+});
+
+test("public playlist is made private automatically before inserting", async ({
+  page,
+  context,
+}) => {
+  await localPlaylistFlow(page, context, true, true);
 });
