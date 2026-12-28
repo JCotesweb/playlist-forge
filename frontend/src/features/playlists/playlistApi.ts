@@ -4,6 +4,7 @@ import {
   validTrackUri,
   WRITE_BATCH,
   type PlaylistGateway,
+  type PlaylistCheckIssue,
 } from "./playlistService";
 
 const API = "https://api.spotify.com/v1";
@@ -27,18 +28,16 @@ function metadata(value: unknown, id: string, owner: string) {
     value.id !== id ||
     !record(value.owner) ||
     typeof value.owner.id !== "string" ||
-    typeof value.public !== "boolean" ||
+    (typeof value.public !== "boolean" && value.public !== null) ||
     typeof value.collaborative !== "boolean" ||
     !snapshot(value.snapshot_id)
   )
     throw new PlaylistFailure("response");
-  return {
-    compatible:
-      value.owner.id === owner &&
-      value.public === false &&
-      value.collaborative === false,
-    snapshot: value.snapshot_id,
-  };
+  let issue: PlaylistCheckIssue | undefined;
+  if (value.owner.id !== owner) issue = "ownerMismatch";
+  else if (value.public !== false) issue = "visibilityMismatch";
+  else if (value.collaborative !== false) issue = "collaborationMismatch";
+  return { issue, snapshot: value.snapshot_id };
 }
 
 function page(value: unknown, offset: number, total?: number) {
@@ -105,7 +104,8 @@ export function playlistGateway(
           fields: "id,owner(id),public,collaborative,snapshot_id",
         });
       const before = metadata(await request(metaUrl, "GET"), id, owner);
-      if (!before.compatible) return { compatible: false, uris: [] };
+      if (before.issue)
+        return { compatible: false, uris: [], issue: before.issue };
       const uris: string[] = [];
       let total: number | undefined;
       do {
@@ -119,15 +119,17 @@ export function playlistGateway(
           });
         const result = page(await request(url, "GET"), uris.length, total);
         total = result.total;
-        if (total > maximum || result.uris.some((uri) => !uri))
-          return { compatible: false, uris: [] };
+        if (total > maximum)
+          return { compatible: false, uris: [], issue: "unexpectedCount" };
+        if (result.uris.some((uri) => !uri))
+          return { compatible: false, uris: [], issue: "invalidItem" };
         uris.push(...result.uris);
       } while (uris.length < total);
       const after = metadata(await request(metaUrl, "GET"), id, owner);
-      return {
-        compatible: after.compatible && before.snapshot === after.snapshot,
-        uris,
-      };
+      if (after.issue) return { compatible: false, uris, issue: after.issue };
+      if (before.snapshot !== after.snapshot)
+        return { compatible: false, uris, issue: "snapshotChanged" };
+      return { compatible: true, uris };
     },
   };
 }
