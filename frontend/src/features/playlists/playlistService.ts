@@ -121,7 +121,9 @@ const failure = (error: unknown) =>
 /**
  * One creation attempt in memory. An unknown POST outcome cannot be replayed.
  * A known rejected append may be resumed only after a stable, exact prefix
- * has been read and the user explicitly requests continuation.
+ * has been read and the user explicitly requests continuation. A visibility
+ * conflict before insertion may be recovered only after a new private, empty,
+ * owned and stable inspection, followed by explicit continuation.
  */
 export class PlaylistOperation {
   readonly #plan: PlaylistPlan;
@@ -175,10 +177,6 @@ export class PlaylistOperation {
       // Confirm ownership, private visibility and an empty list BEFORE inserting.
       const current = await this.#inspect(gateway);
       if (current === 0) await this.#append(gateway, 0);
-      else if (current !== undefined) {
-        this.#safeResume = false;
-        this.#set({ status: "conflict", reason: "initialContent" });
-      }
     } finally {
       this.#running = false;
     }
@@ -252,7 +250,13 @@ export class PlaylistOperation {
         this.#plan.uris.length,
       );
       if (!actual.compatible || !exactPrefix(actual.uris, this.#plan.uris)) {
-        this.#safeResume = false;
+        // Only a privacy conflict before any insertion may be recovered.
+        if (
+          this.#state.insertionStarted ||
+          actual.issue !== "visibilityMismatch" ||
+          actual.uris.length !== 0
+        )
+          this.#safeResume = false;
         this.#set({
           status: "conflict",
           reason: actual.issue ?? "mismatch",
@@ -260,13 +264,22 @@ export class PlaylistOperation {
         return;
       }
       const verified = actual.uris.length;
+      if (!this.#state.insertionStarted && verified !== 0) {
+        this.#safeResume = false;
+        this.#set({ status: "conflict", reason: "initialContent" });
+        return;
+      }
       const success = verified === this.#plan.uris.length;
+      const canResume =
+        !success && this.#safeResume && verified === this.#state.acknowledged;
       this.#set({
         status: success ? "success" : "partial",
         verified,
-        canResume:
-          !success && this.#safeResume && verified === this.#state.acknowledged,
-        reason: success ? undefined : this.#state.reason,
+        canResume,
+        reason:
+          success || (canResume && !this.#state.insertionStarted)
+            ? undefined
+            : this.#state.reason,
       });
       return verified;
     } catch (error) {

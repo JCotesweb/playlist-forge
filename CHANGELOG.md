@@ -7,6 +7,7 @@
 - Configuración de nombre, descripción opcional y confirmación de canciones omitidas.
 - Creación privada no colaborativa, escritura por lotes de hasta 100 y verificación de propiedad, privacidad, orden y duplicados.
 - Resultados comprobados, parciales, conflictivos o inciertos; reanudación explícita de rechazos verificados, sin repetir escrituras dudosas.
+- Recuperación explícita de una playlist recién creada que Spotify devolvió como no privada: tras hacerla privada y comprobar que está vacía, puede añadirse el contenido sin crear otra lista.
 - Sin dependencias nuevas, nuevos permisos ni integración pública activa.
 
 ## 0.4.0
