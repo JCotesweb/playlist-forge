@@ -65,6 +65,7 @@ export function exactPrefix(
 
 export type PlaylistStatus =
   | "creating"
+  | "privatizing"
   | "adding"
   | "verifying"
   | "success"
@@ -79,6 +80,7 @@ export interface PlaylistResult {
   omitted: number;
   acknowledged: number;
   insertionStarted: boolean;
+  privacyRepairFailed?: boolean;
   verified?: number;
   canResume: boolean;
   reason?: string;
@@ -104,6 +106,7 @@ export type PlaylistCheckIssue =
 
 export interface PlaylistGateway {
   create(plan: PlaylistPlan): Promise<string>;
+  repairPrivacy?(id: string): Promise<boolean>;
   append(id: string, uris: readonly string[]): Promise<void>;
   inspect(
     id: string,
@@ -175,8 +178,49 @@ export class PlaylistOperation {
       this.#safeResume = true;
       this.#set({ id, status: "verifying" });
       // Confirm ownership, private visibility and an empty list BEFORE inserting.
-      const current = await this.#inspect(gateway);
-      if (current === 0) await this.#append(gateway, 0);
+      let current = await this.#inspect(gateway);
+      if (current === 0) {
+        await this.#append(gateway, 0);
+        return;
+      }
+      if (
+        this.#state.reason !== "visibilityMismatch" ||
+        !this.#safeResume ||
+        !gateway.repairPrivacy
+      )
+        return;
+      // Only this initial, explicitly confirmed creation may repair privacy.
+      this.#set({ status: "privatizing" });
+      let repaired: boolean;
+      try {
+        repaired = await gateway.repairPrivacy(id);
+      } catch (error) {
+        const reason = failure(error).reason;
+        if (
+          [
+            "ownerMismatch",
+            "collaborationMismatch",
+            "snapshotChanged",
+            "initialContent",
+          ].includes(reason)
+        ) {
+          this.#safeResume = false;
+          this.#set({ status: "conflict", reason });
+        } else {
+          this.#set({
+            status: "conflict",
+            reason: "visibilityMismatch",
+            privacyRepairFailed: true,
+          });
+        }
+        return;
+      }
+      // Never infer privacy from the update response; always read again.
+      current = await this.#inspect(gateway);
+      if (repaired && current === 0 && this.#state.canResume)
+        await this.#append(gateway, 0);
+      else if (this.#state.reason === "visibilityMismatch")
+        this.#set({ privacyRepairFailed: true });
     } finally {
       this.#running = false;
     }

@@ -69,7 +69,12 @@ export function PlaylistOutcome({
       {!busy &&
         !result.insertionStarted &&
         result.reason === "visibilityMismatch" && (
-          <p>{t("playlistVisibilityRecovery")}</p>
+          <p>
+            {result.privacyRepairFailed
+              ? t("playlistPrivacyAutomaticFailed") + " "
+              : ""}
+            {t("playlistVisibilityRecovery")}
+          </p>
         )}
       {result.id && (
         <>

@@ -241,7 +241,7 @@ test("fixed endpoints and JSON private creation; paginated read verifies snapsho
   const request = vi.fn(
     async (
       url: string,
-      method: "GET" | "POST",
+      method: "GET" | "POST" | "PUT",
       body?: unknown,
     ): Promise<unknown> => {
       if (url.endsWith("/me/playlists")) {
@@ -519,4 +519,52 @@ test("privacy conflicts after an insertion attempt still block resumption", asyn
   await operation.resume(gateway);
   expect(operation.result.canResume).toBe(false);
   expect(gateway.append).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  { ...meta, public: null },
+  { ...meta, public: true, collaborative: true },
+  { ...meta, public: true, owner: { id: "other" } },
+])(
+  "automatic repair cannot write without explicit public visibility and safe ownership",
+  async (metadata) => {
+    const request = vi.fn<Parameters<typeof playlistGateway>[0]>();
+    request
+      .mockResolvedValueOnce({ id })
+      .mockResolvedValueOnce(metadata)
+      .mockResolvedValueOnce(metadata);
+    const operation = new PlaylistOperation(plan, vi.fn());
+    await operation.start(playlistGateway(request, owner, true));
+    expect(
+      request.mock.calls.filter(([, method]) => method === "PUT"),
+    ).toHaveLength(0);
+    expect(operation.result.insertionStarted).toBe(false);
+  },
+);
+
+test("automatic privacy repair refuses nonempty playlist or changed snapshot", async () => {
+  for (const changed of [false, true]) {
+    const request = vi.fn<Parameters<typeof playlistGateway>[0]>();
+    const publicMeta = { ...meta, public: true };
+    request
+      .mockResolvedValueOnce({ id })
+      .mockResolvedValueOnce(publicMeta)
+      .mockResolvedValueOnce(publicMeta)
+      .mockResolvedValueOnce(
+        changed
+          ? { offset: 0, total: 0, items: [] }
+          : { offset: 0, total: 1, items: [{ item: { uri: first } }] },
+      )
+      .mockResolvedValueOnce({ ...publicMeta, snapshot_id: "changed" });
+    const operation = new PlaylistOperation(plan, vi.fn());
+    await operation.start(playlistGateway(request, owner, true));
+    expect(operation.result).toMatchObject({
+      status: "conflict",
+      reason: changed ? "snapshotChanged" : "initialContent",
+      insertionStarted: false,
+    });
+    expect(
+      request.mock.calls.filter(([, method]) => method === "PUT"),
+    ).toHaveLength(0);
+  }
 });

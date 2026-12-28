@@ -8,7 +8,8 @@
 - Creación privada no colaborativa, escritura por lotes de hasta 100 y verificación de propiedad, privacidad, orden y duplicados.
 - Resultados comprobados, parciales, conflictivos o inciertos; reanudación explícita de rechazos verificados, sin repetir escrituras dudosas.
 - Recuperación explícita de una playlist recién creada que Spotify devolvió como no privada: tras hacerla privada y comprobar que está vacía, puede añadirse el contenido sin crear otra lista.
-- Sin dependencias nuevas, nuevos permisos ni integración pública activa.
+- Permiso adicional playlist-modify-public para una única corrección de privacidad de la playlist recién creada; verificación previa y posterior, recuperación manual si no se concede o no se confirma el cambio.
+- Sin dependencias nuevas ni integración pública activa.
 
 ## 0.4.0
 

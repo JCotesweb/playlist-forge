@@ -25,7 +25,7 @@
 - PKCE S256 y state con 32 bytes de Web Crypto, destino HTTPS fijo,
   retorno exacto local. Solo modo DEV y Client ID válido.
 - Alcance privado: playlist-modify-private y playlist-read-private.
-  No solicitar pública, correo, reproducción ni permisos adicionales.
+  Se solicita también playlist-modify-public, aprobado para corregir únicamente la visibilidad de la playlist recién creada; su ausencia no impide usar el modo privado. No solicitar correo, reproducción ni otros permisos.
   Validar permisos devueltos; GET /me confirma acceso a la API sin
   consultar otros datos; solo mostrar nombre público si existe.
 - sessionStorage con clave temporal exclusiva (10 minutos, máximo
