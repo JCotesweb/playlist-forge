@@ -56,6 +56,7 @@ export function AuthStatus({
       {view.status === "connected" && (
         <button
           type="button"
+          disabled={view.searching}
           onClick={() => {
             void auth.checkAccess();
           }}

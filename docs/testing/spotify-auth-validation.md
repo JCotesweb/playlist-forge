@@ -84,3 +84,7 @@
 ## Primera ejecución remota
 
 GitHub Actions 52029739395 (commit 0c2b30c8ed01a38b157acfeb154d7b548654608e): 75 pruebas unitarias/de integración y compilación correctas; 51/52 E2E. La prueba PKCE pasó en Chromium, Firefox y móvil. WebKit rechazó la simulación HTTP 302 en route.fulfill. Se sustituye únicamente la respuesta simulada por una página HTML que vuelve al callback local. Pendiente de nueva ejecución. La plantilla vacía frontend/.env.example no se subió; crearla manualmente sin credenciales.
+
+## Cierre de etapa 5.7
+
+GitHub Actions 52030279395 (commit 5af00311ff9e6876b799fe13f29f4644063ab3f9): 75 pruebas unitarias/de integración y 52/52 E2E correctas. José comunicó que el acceso real local estaba verificado, y confirmó la desconexión y la cancelación conservando el borrador. Son comprobaciones comunicadas por el usuario, no observadas directamente desde este entorno. Se aprobó la etapa 5.7.

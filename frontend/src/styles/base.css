@@ -398,3 +398,44 @@ button[aria-disabled="true"] {
     width: 100%;
   }
 }
+
+.match-panel {
+  margin-top: 1.5rem;
+}
+.match-list,
+.match-candidates {
+  padding-inline-start: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.match-list > li,
+.match-candidates > li {
+  border-top: 1px solid currentColor;
+  padding-block: 0.75rem;
+}
+.match-candidates > li {
+  margin-block: 0.5rem;
+}
+.spotify-attribution {
+  padding: 1rem;
+}
+.spotify-attribution img {
+  width: 120px;
+  height: auto;
+}
+.spotify-logo-white {
+  display: none;
+}
+:root[data-theme="dark"] .spotify-logo-black {
+  display: none;
+}
+:root[data-theme="dark"] .spotify-logo-white {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .spotify-logo-black {
+    display: none;
+  }
+  :root[data-theme="system"] .spotify-logo-white {
+    display: block;
+  }
+}

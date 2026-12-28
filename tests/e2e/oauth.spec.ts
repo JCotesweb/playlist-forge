@@ -21,6 +21,7 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
   let authorize: URL | undefined;
   let exchange = 0;
   let api = 0;
+  let searches = 0;
   await context.route("https://accounts.spotify.com/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -52,10 +53,38 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
   await context.route("https://api.spotify.com/**", async (route) => {
     if (route.request().method() === "OPTIONS")
       return route.fulfill({ status: 204, headers });
-    expect(new URL(route.request().url()).pathname).toBe("/v1/me");
+    const url = new URL(route.request().url());
     expect(route.request().headers().authorization).toBe(
       "Bearer fake-test-access",
     );
+    if (url.pathname === "/v1/search") {
+      searches++;
+      expect(route.request().method()).toBe("GET");
+      expect(url.searchParams.get("type")).toBe("track");
+      expect(url.searchParams.get("limit")).toBe("10");
+      const first = searches === 1;
+      expect(url.searchParams.get("q")).toBe(first ? "Tema A" : "Otra");
+      const id = (first ? "a" : "b").repeat(22);
+      return route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          tracks: {
+            items: [
+              {
+                id,
+                uri: "spotify:track:" + id,
+                name: first ? "Tema" : "Otra",
+                artists: [{ name: "A" }],
+                album: { name: "Test album" },
+                is_playable: true,
+              },
+            ],
+          },
+        },
+      });
+    }
+    expect(url.pathname).toBe("/v1/me");
     api++;
     return route.fulfill({
       status: 200,
@@ -93,6 +122,49 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
   await expect(
     page.getByText("2 canciones preparadas.", { exact: true }),
   ).toBeVisible();
+  expect(searches).toBe(0);
+  await page
+    .getByRole("button", { name: "Buscar siguiente tanda", exact: true })
+    .click();
+  await expect(
+    page.getByText("Buscadas: 2 de 2. Confirmadas: 1.", { exact: true }),
+  ).toBeVisible();
+  expect(searches).toBe(2);
+  const review = page.locator(".match-list > li").nth(1);
+  await expect(
+    review.getByText("Requiere revisión", { exact: true }),
+  ).toBeVisible();
+  await review.getByText("Ver 1 alternativa", { exact: true }).click();
+  await review
+    .getByRole("button", { name: "Seleccionar canción", exact: true })
+    .click();
+  await expect(
+    page.getByText("Buscadas: 2 de 2. Confirmadas: 2.", { exact: true }),
+  ).toBeVisible();
+  await review
+    .getByRole("button", { name: "Excluir de Spotify", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(review.getByText("Confirmada", { exact: true })).toBeVisible();
+  await review
+    .getByRole("button", { name: "Excluir de Spotify", exact: true })
+    .click();
+  await page
+    .getByRole("region", { name: "¿Excluir esta canción de Spotify?" })
+    .getByRole("button", { name: "Excluir de Spotify", exact: true })
+    .click();
+  await expect(
+    review.getByText("Excluida de Spotify", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Buscadas: 2 de 2. Confirmadas: 1.", { exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => ({
+      local: localStorage.length,
+      session: sessionStorage.length,
+    })),
+  ).toEqual({ local: 0, session: 0 });
   await page
     .getByRole("button", { name: "Desconectar Spotify", exact: true })
     .click();
@@ -128,5 +200,8 @@ test("production build refuses OAuth callback and still allows public export", a
   await expect(
     page.getByRole("button", { name: "Exportar lista", exact: true }),
   ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Buscar siguiente tanda", exact: true }),
+  ).toHaveCount(0);
   expect(requests).toBe(0);
 });

@@ -1,4 +1,9 @@
-import type { PlaylistDraft } from "../../domain/track";
+import {
+  parseSearch,
+  searchUrl,
+  type SpotifyTrack,
+} from "../matching/spotifySearch";
+import type { Track, PlaylistDraft } from "../../domain/track";
 import {
   authorizeUrl,
   challengeFor,
@@ -22,12 +27,14 @@ type Failure =
   | "limited"
   | "quota"
   | "unauthorized"
-  | "profile";
+  | "profile"
+  | "search";
 export type AuthView = {
   status:
     "idle" | "preparing" | "redirecting" | "checking" | "connected" | "error";
   error?: Failure;
   name?: string;
+  searching?: boolean;
 };
 interface Session {
   access: string;
@@ -51,7 +58,7 @@ const isToken = (value: unknown): value is string =>
   value.length > 0 &&
   value.length <= 8192 &&
   !/[^\x21-\x7e]/u.test(value);
-class AuthFailure extends Error {
+export class AuthFailure extends Error {
   constructor(readonly reason: Failure) {
     super(reason);
   }
@@ -187,11 +194,93 @@ export class SpotifyAuth {
   }
   /** Used only by explicit verification; refresh early, and retry a 401 at most once. */
   async checkAccess() {
-    if (this.#busy() || !this.#session || !this.#allowed()) return;
+    if (this.#busy() || this.#controller || !this.#session || !this.#allowed())
+      return;
     const session = this.#session;
     await this.#run(async (signal, generation) => {
       await this.#verify(session, signal, generation);
     });
+  }
+  /** Only authenticated, read-only Search. Tokens never leave this service. */
+  async searchTracks(
+    track: Track,
+    external: AbortSignal,
+  ): Promise<SpotifyTrack[]> {
+    if (this.#quotaExhausted) throw new AuthFailure("quota");
+    if (this.deps.now() < this.#retryAt) throw new AuthFailure("limited");
+    if (!this.#session || this.#view.status !== "connected")
+      throw new AuthFailure("unauthorized");
+    if (this.#controller || external.aborted) throw new AuthFailure("network");
+    let url: string;
+    try {
+      url = searchUrl(track);
+    } catch {
+      throw new AuthFailure("search");
+    }
+    const generation = ++this.#generation;
+    const controller = new AbortController();
+    this.#controller = controller;
+    const cancel = () => controller.abort();
+    external.addEventListener("abort", cancel, { once: true });
+    const signal = controller.signal;
+    const timeout = setTimeout(cancel, 20000);
+    this.#publish({ ...this.#view, searching: true });
+    try {
+      let session = this.#session;
+      const expired = session.expiresAt <= this.deps.now() + 60000;
+      const refresh = async () => {
+        session = await this.#refresh(session, signal);
+        if (generation !== this.#generation || signal.aborted)
+          throw new AuthFailure("network");
+        this.#session = session;
+      };
+      if (expired) await refresh();
+      const request = () =>
+        this.#request(
+          url,
+          {
+            method: "GET",
+            headers: { Authorization: "Bearer " + session.access },
+          },
+          signal,
+        );
+      let response = await request();
+      if (response.status === 401 && !expired) {
+        await refresh();
+        response = await request();
+      }
+      await this.#checkStatus(response, "search");
+      let results: SpotifyTrack[];
+      try {
+        results = parseSearch(await response.json());
+      } catch {
+        throw new AuthFailure("search");
+      }
+      if (generation !== this.#generation || signal.aborted)
+        throw new AuthFailure("network");
+      return results;
+    } catch (error) {
+      const failure =
+        error instanceof AuthFailure ? error : new AuthFailure("network");
+      if (
+        generation === this.#generation &&
+        ["unauthorized", "forbidden", "token", "scopes"].includes(
+          failure.reason,
+        )
+      ) {
+        this.#session = null;
+        this.#publish({ status: "error", error: failure.reason });
+      }
+      throw failure;
+    } finally {
+      clearTimeout(timeout);
+      external.removeEventListener("abort", cancel);
+      if (generation === this.#generation) {
+        this.#controller = null;
+        if (this.#view.status === "connected")
+          this.#publish({ status: "connected", name: this.#view.name });
+      }
+    }
   }
   async #run(
     operation: (signal: AbortSignal, generation: number) => Promise<void>,

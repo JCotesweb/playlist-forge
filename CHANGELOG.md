@@ -2,7 +2,14 @@
 
 ## 0.4.0 (en preparación)
 
-### Etapa 5.7 — conexión local pendiente de validación real
+### Etapa 5.8 — búsqueda y coincidencias locales
+
+- Búsqueda explícita, secuencial y cancelable del catálogo de Spotify Personal.
+- Ponderación determinista, revisión manual y exclusión confirmada; originales intactos.
+- Control de cuotas, validación de respuestas y resultados efímeros sin exportación de metadatos.
+- Sin nuevas dependencias y sin escribir playlists.
+
+### Etapa 5.7 — conexión local
 
 - Authorization Code con PKCE S256, state y retorno temporal de borrador.
 - Gestión de tokens exclusivamente en memoria, caducidad, renovación y desconexión.

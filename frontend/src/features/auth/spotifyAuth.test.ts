@@ -483,3 +483,102 @@ test("token validation rejects malformed responses and never calls profile", asy
   expect(auth.getSnapshot().error).toBe("unauthorized");
   expect(request).toHaveBeenCalledTimes(4);
 });
+
+test("read-only search encodes query, validates response, refreshes once and keeps tokens private", async () => {
+  const { auth, request } = fixture();
+  request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(ok(profile));
+  await auth.resume({ code: "abc", verifier: secrets.verifier });
+  request
+    .mockResolvedValueOnce(new Response("", { status: 401 }))
+    .mockResolvedValueOnce(ok({ ...token, access_token: "rotated" }))
+    .mockResolvedValueOnce(ok({ tracks: { items: [] } }));
+  expect(
+    await auth.searchTracks(draft.tracks[0], new AbortController().signal),
+  ).toEqual([]);
+  const url = new URL(String(request.mock.calls[2][0]));
+  expect(url.pathname).toBe("/v1/search");
+  expect(url.searchParams.get("q")).toBe("Tema Grupo");
+  expect(url.searchParams.get("limit")).toBe("10");
+  expect(request.mock.calls[4][1]?.headers).toEqual({
+    Authorization: "Bearer rotated",
+  });
+  expect(request.mock.calls[4][1]?.method).toBe("GET");
+  expect(sessionStorage.length).toBe(0);
+  expect(JSON.stringify(auth.getSnapshot())).not.toContain("rotated");
+});
+
+test("search rate limit and quota stop calls without misreporting empty results", async () => {
+  const { auth, request, advance } = fixture();
+  const signal = new AbortController().signal;
+  request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(ok(profile));
+  await auth.resume({ code: "abc", verifier: secrets.verifier });
+  request.mockResolvedValueOnce(
+    new Response("", { status: 429, headers: { "Retry-After": "120" } }),
+  );
+  await expect(
+    auth.searchTracks(draft.tracks[0], signal),
+  ).rejects.toMatchObject({ reason: "limited" });
+  await expect(
+    auth.searchTracks(draft.tracks[0], signal),
+  ).rejects.toMatchObject({ reason: "limited" });
+  expect(request).toHaveBeenCalledTimes(3);
+  advance(120000);
+  request.mockResolvedValueOnce(
+    new Response(JSON.stringify({ error: { reason: "QUOTA_EXCEEDED" } }), {
+      status: 429,
+    }),
+  );
+  await expect(
+    auth.searchTracks(draft.tracks[0], signal),
+  ).rejects.toMatchObject({ reason: "quota" });
+  advance(10000000);
+  await expect(
+    auth.searchTracks(draft.tracks[0], signal),
+  ).rejects.toMatchObject({ reason: "quota" });
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(auth.getSnapshot().status).toBe("connected");
+});
+
+test("cancel and disconnect discard late search responses, and block concurrent search", async () => {
+  const { auth, request } = fixture();
+  request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(ok(profile));
+  await auth.resume({ code: "abc", verifier: secrets.verifier });
+  let resolve!: (response: Response) => void;
+  request.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        resolve = r;
+      }),
+  );
+  const pending = auth.searchTracks(
+    draft.tracks[0],
+    new AbortController().signal,
+  );
+  await expect(
+    auth.searchTracks(draft.tracks[1], new AbortController().signal),
+  ).rejects.toMatchObject({ reason: "network" });
+  auth.disconnect();
+  resolve(ok({ tracks: { items: [] } }));
+  await expect(pending).rejects.toMatchObject({ reason: "network" });
+  expect(auth.getSnapshot().status).toBe("idle");
+  await expect(
+    auth.searchTracks(draft.tracks[0], new AbortController().signal),
+  ).rejects.toMatchObject({ reason: "unauthorized" });
+});
+
+test("search handles malformed result and revoked access", async () => {
+  const { auth, request } = fixture();
+  const signal = new AbortController().signal;
+  request.mockResolvedValueOnce(ok(token)).mockResolvedValueOnce(ok(profile));
+  await auth.resume({ code: "abc", verifier: secrets.verifier });
+  request.mockResolvedValueOnce(ok({ unexpected: true }));
+  await expect(
+    auth.searchTracks(draft.tracks[0], signal),
+  ).rejects.toMatchObject({ reason: "search" });
+  expect(auth.getSnapshot().status).toBe("connected");
+  request.mockResolvedValueOnce(new Response("", { status: 403 }));
+  await expect(
+    auth.searchTracks(draft.tracks[0], signal),
+  ).rejects.toMatchObject({ reason: "forbidden" });
+  expect(auth.getSnapshot()).toEqual({ status: "error", error: "forbidden" });
+});

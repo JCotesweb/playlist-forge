@@ -1,3 +1,4 @@
+import { MatchPanel } from "../features/matching/MatchPanel";
 import type { SpotifyAuth, AuthView } from "../features/auth/spotifyAuth";
 import type { PlaylistDraft } from "../domain/track";
 import { AuthControls, AuthStatus } from "../features/auth/AuthControls";
@@ -230,7 +231,16 @@ function PlaylistWorkflow({
           authBusy={authBusy}
           spotifyControls={
             auth ? (
-              <AuthControls auth={auth} view={authView} draft={state.draft} />
+              <>
+                <AuthControls auth={auth} view={authView} draft={state.draft} />
+                {authView.status === "connected" && (
+                  <MatchPanel
+                    key={state.draft.id + ":" + state.draft.revision}
+                    auth={auth}
+                    tracks={state.draft.tracks}
+                  />
+                )}
+              </>
             ) : undefined
           }
           onBack={() => dispatch({ type: "back" })}
