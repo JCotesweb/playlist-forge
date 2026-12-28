@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 const local = "http://127.0.0.1:5173/playlist-forge/";
 const headers = {
@@ -14,10 +14,11 @@ const mockToken = {
   scope: "playlist-modify-private playlist-read-private",
 };
 
-test("PKCE local flow returns draft, verifies access, and disconnects without storing tokens", async ({
-  page,
-  context,
-}) => {
+async function localPlaylistFlow(
+  page: Page,
+  context: BrowserContext,
+  startsPublic: boolean,
+) {
   let authorize: URL | undefined;
   let exchange = 0;
   let api = 0;
@@ -26,6 +27,7 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
   const items: string[] = [];
   let creates = 0;
   let inserts = 0;
+  let isPublic = startsPublic;
   await context.route("https://accounts.spotify.com/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -108,7 +110,7 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
         json: {
           id: playlistId,
           owner: { id: "fake-id" },
-          public: false,
+          public: isPublic,
           collaborative: false,
           snapshot_id: "snapshot-" + items.length,
         },
@@ -116,6 +118,7 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
     }
     if (url.pathname === playlistPath + "/items") {
       if (route.request().method() === "POST") {
+        expect(isPublic).toBe(false);
         const body = route.request().postDataJSON();
         expect(body).toEqual({ uris: ["spotify:track:" + "a".repeat(22)] });
         items.push(...body.uris);
@@ -229,6 +232,38 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
   await page
     .getByRole("button", { name: "Confirmar y crear playlist", exact: true })
     .click();
+  if (startsPublic) {
+    await expect(
+      page.getByText("Spotify no confirma que la playlist sea privada.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(creates).toBe(1);
+    expect(inserts).toBe(0);
+    // Simulate the user making the existing playlist private in Spotify.
+    isPublic = false;
+    await page
+      .getByRole("button", { name: "Comprobar playlist de nuevo", exact: true })
+      .click();
+    await expect(
+      page.getByText(
+        "Playlist privada y vacía comprobada. Puedes añadir las canciones a esta misma lista.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Spotify no confirma que la playlist sea privada.", {
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    expect(inserts).toBe(0);
+    await page
+      .getByRole("button", {
+        name: "Añadir canciones a esta playlist",
+        exact: true,
+      })
+      .click();
+  }
   await expect(
     page.getByText("Playlist privada creada y verificada.", { exact: true }),
   ).toBeVisible();
@@ -247,6 +282,20 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
   await expect(
     page.getByRole("button", { name: "Conectar con Spotify", exact: true }),
   ).toBeEnabled();
+}
+
+test("PKCE local flow returns draft, verifies access, and disconnects without storing tokens", async ({
+  page,
+  context,
+}) => {
+  await localPlaylistFlow(page, context, false);
+});
+
+test("a playlist created as public is recovered only after manual privacy correction", async ({
+  page,
+  context,
+}) => {
+  await localPlaylistFlow(page, context, true);
 });
 
 test("production build refuses OAuth callback and still allows public export", async ({

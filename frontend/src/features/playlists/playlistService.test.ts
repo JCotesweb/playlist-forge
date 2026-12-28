@@ -409,3 +409,114 @@ test("snapshot change on final verification identifies the insertion phase", asy
   await operation.resume(gateway);
   expect(gateway.append).toHaveBeenCalledTimes(1);
 });
+
+test("a corrected visibility conflict permits explicit first insertion without creating another playlist", async () => {
+  const { gateway, operation, actual } = fixture();
+  const visibilityConflict = {
+    compatible: false,
+    uris: [],
+    issue: "visibilityMismatch" as const,
+  };
+  vi.mocked(gateway.inspect)
+    .mockResolvedValueOnce(visibilityConflict)
+    .mockResolvedValueOnce(visibilityConflict);
+  await operation.start(gateway);
+  expect(operation.result).toMatchObject({
+    status: "conflict",
+    reason: "visibilityMismatch",
+    insertionStarted: false,
+    canResume: false,
+  });
+  await operation.check(gateway);
+  await operation.resume(gateway);
+  expect(gateway.append).not.toHaveBeenCalled();
+  await operation.check(gateway);
+  expect(operation.result).toMatchObject({
+    status: "partial",
+    verified: 0,
+    insertionStarted: false,
+    canResume: true,
+    reason: undefined,
+  });
+  expect(gateway.append).not.toHaveBeenCalled();
+  await operation.resume(gateway);
+  expect(gateway.create).toHaveBeenCalledTimes(1);
+  expect(gateway.append).toHaveBeenCalledTimes(1);
+  expect(gateway.append).toHaveBeenCalledWith(id, plan.uris);
+  expect(actual).toEqual(plan.uris);
+  expect(operation.result).toMatchObject({ status: "success", verified: 3 });
+});
+
+test("a recovered privacy conflict is checked again before writing", async () => {
+  const { gateway, operation } = fixture();
+  const conflict = {
+    compatible: false,
+    uris: [],
+    issue: "visibilityMismatch" as const,
+  };
+  vi.mocked(gateway.inspect).mockResolvedValueOnce(conflict);
+  await operation.start(gateway);
+  await operation.check(gateway);
+  expect(operation.result.canResume).toBe(true);
+  vi.mocked(gateway.inspect).mockResolvedValueOnce(conflict);
+  await operation.resume(gateway);
+  expect(operation.result.canResume).toBe(false);
+  expect(gateway.append).not.toHaveBeenCalled();
+  await operation.check(gateway);
+  expect(operation.result.canResume).toBe(true);
+  vi.mocked(gateway.inspect).mockResolvedValueOnce({
+    compatible: true,
+    uris: [first],
+  });
+  await operation.resume(gateway);
+  expect(operation.result).toMatchObject({
+    status: "conflict",
+    reason: "initialContent",
+    canResume: false,
+  });
+  expect(gateway.append).not.toHaveBeenCalled();
+  await operation.check(gateway);
+  expect(operation.result.canResume).toBe(false);
+});
+
+test.each([
+  "ownerMismatch",
+  "collaborationMismatch",
+  "snapshotChanged",
+  "unexpectedCount",
+  "invalidItem",
+] as const)(
+  "a %s conflict cannot be recovered as a privacy conflict",
+  async (issue) => {
+    const { gateway, operation } = fixture();
+    vi.mocked(gateway.inspect).mockResolvedValueOnce({
+      compatible: false,
+      uris: [],
+      issue,
+    });
+    await operation.start(gateway);
+    await operation.check(gateway);
+    await operation.resume(gateway);
+    expect(operation.result.canResume).toBe(false);
+    expect(gateway.append).not.toHaveBeenCalled();
+  },
+);
+
+test("privacy conflicts after an insertion attempt still block resumption", async () => {
+  const { gateway, operation } = fixture();
+  vi.mocked(gateway.append).mockRejectedValueOnce(
+    new PlaylistFailure("limited", true),
+  );
+  vi.mocked(gateway.inspect)
+    .mockResolvedValueOnce({ compatible: true, uris: [] })
+    .mockResolvedValueOnce({
+      compatible: false,
+      uris: [],
+      issue: "visibilityMismatch",
+    });
+  await operation.start(gateway);
+  await operation.check(gateway);
+  await operation.resume(gateway);
+  expect(operation.result.canResume).toBe(false);
+  expect(gateway.append).toHaveBeenCalledTimes(1);
+});

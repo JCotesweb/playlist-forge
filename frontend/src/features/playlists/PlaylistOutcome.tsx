@@ -53,7 +53,9 @@ export function PlaylistOutcome({
           {t(
             result.insertionStarted
               ? "playlistInsertionStarted"
-              : "playlistInsertionNotStarted",
+              : result.canResume
+                ? "playlistReadyToInsert"
+                : "playlistInsertionNotStarted",
           )}
         </p>
       )}
@@ -64,6 +66,11 @@ export function PlaylistOutcome({
           })}
         </p>
       )}
+      {!busy &&
+        !result.insertionStarted &&
+        result.reason === "visibilityMismatch" && (
+          <p>{t("playlistVisibilityRecovery")}</p>
+        )}
       {result.id && (
         <>
           <div className="spotify-attribution">
@@ -106,7 +113,9 @@ export function PlaylistOutcome({
             type="button"
             onClick={() => void auth.resumeCreatedPlaylist()}
           >
-            {t("playlistResume")}
+            {t(
+              result.insertionStarted ? "playlistResume" : "playlistInsertNow",
+            )}
           </button>
         )}
         {["success", "failed"].includes(result.status) && connected && (
