@@ -1,3 +1,24 @@
+@font-face {
+  font-family: Inter;
+  src: url("../assets/fonts/Inter-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter;
+  src: url("../assets/fonts/Inter-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("../assets/fonts/BarlowCondensed-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   color-scheme: light;
   --background: #f5f3ef;
@@ -5,7 +26,7 @@
   --text: #171a20;
   --primary: #b54708;
   --on-primary: #ffffff;
-  font-family: system-ui, sans-serif;
+  font-family: Inter, system-ui, sans-serif;
   color: var(--text);
   background: var(--background);
 }
@@ -73,9 +94,70 @@ body {
   padding: clamp(1rem, 5vw, 3rem);
 }
 
-.app-header h1 {
+h1,
+h2,
+h3 {
+  font-family: "Barlow Condensed", Inter, system-ui, sans-serif;
+  font-weight: 700;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.5rem, 2vw, 1rem);
   margin: 0 0 1.5rem;
-  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  line-height: 1;
+}
+.brand svg {
+  width: clamp(3rem, 10vw, 4.5rem);
+  flex: 0 0 auto;
+}
+.brand span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.brand-accent {
+  fill: var(--primary);
+}
+.help-panel {
+  background: var(--surface);
+  border-radius: 0.5rem;
+  border: 1px solid currentColor;
+  margin: 0 0 1.5rem;
+}
+.help-panel summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0.75rem 1rem;
+  font-weight: 700;
+}
+.help-panel[open] summary {
+  border-bottom: 1px solid currentColor;
+}
+.help-content {
+  padding: clamp(0.75rem, 4vw, 1.5rem);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.help-content section + section {
+  margin-top: 1.5rem;
+}
+.help-content h2 {
+  margin: 0 0 0.5rem;
+}
+.help-content p {
+  margin: 0 0 0.75rem;
+}
+.help-links {
+  padding-left: 1.5rem;
+}
+.help-links a {
+  color: var(--primary);
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .steps {

@@ -2,6 +2,13 @@
 
 ## 0.5.0 (en preparación)
 
+### Etapa 5.10 — identidad y ayuda
+
+- Logotipo vectorial propio adaptado a ambos temas y favicon.
+- Inter y Barlow Condensed locales con licencias OFL.
+- Ayuda y aviso de tratamiento de datos bilingües, accesibles sin abandonar el borrador.
+- Documentación actualizada tras la validación real de Spotify.
+
 ### Etapa 5.9 — creación pública local
 
 - Configuración de nombre, descripción opcional y confirmación de canciones omitidas.

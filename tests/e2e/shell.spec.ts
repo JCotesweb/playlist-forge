@@ -359,3 +359,72 @@ test("Spanish and English, light and dark pass automated accessibility checks at
     }
   }
 });
+
+test("brand assets and bilingual help are local, accessible and preserve the draft", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  const external: string[] = [];
+  await page.route("https://**/*", (route) => {
+    external.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto("./");
+  const input = page.getByRole("textbox", { name: "Lista de canciones" });
+  await input.fill("A - Tema");
+  const summary = page.locator(".help-panel summary");
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Datos y privacidad" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(async () => {
+      const faces = await Promise.all([
+        document.fonts.load("400 16px Inter"),
+        document.fonts.load("700 16px Inter"),
+        document.fonts.load('700 24px "Barlow Condensed"'),
+      ]);
+      return faces.every(
+        (group) =>
+          group.length > 0 && group.every((face) => face.status === "loaded"),
+      );
+    }),
+  ).toBe(true);
+  const favicon = await page.locator('link[rel="icon"]').getAttribute("href");
+  expect(favicon).toBe("/playlist-forge/favicon.svg");
+  expect(
+    (await page.request.get(new URL(favicon!, page.url()).href)).ok(),
+  ).toBe(true);
+  for (const language of ["es", "en"]) {
+    await page.locator("#language-preference").selectOption(language);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    await expect(
+      page.getByRole("heading", {
+        name: language === "es" ? "Datos y privacidad" : "Data and privacy",
+      }),
+    ).toBeVisible();
+    for (const theme of ["light", "dark"]) {
+      await page.locator("#theme-preference").selectOption(theme);
+      await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+      const result = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+        .analyze();
+      expect(result.violations).toEqual([]);
+    }
+  }
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Data and privacy" }),
+  ).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "Song list" })).toHaveValue(
+    "A - Tema",
+  );
+  expect(external).toEqual([]);
+});
