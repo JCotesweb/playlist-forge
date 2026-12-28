@@ -56,7 +56,7 @@ export function AuthStatus({
       {view.status === "connected" && (
         <button
           type="button"
-          disabled={view.searching}
+          disabled={view.searching || view.playlistBusy}
           onClick={() => {
             void auth.checkAccess();
           }}
@@ -64,9 +64,14 @@ export function AuthStatus({
           {t("authVerify")}
         </button>
       )}
-      <button type="button" onClick={auth.disconnect}>
+      <button
+        type="button"
+        disabled={view.playlistBusy}
+        onClick={auth.disconnect}
+      >
         {t(view.status === "connected" ? "authDisconnect" : "authCancel")}
       </button>
+      {view.playlist && <p>{t("playlistDisconnectWarning")}</p>}
       <p>
         {t("authRevokeHint")}{" "}
         <a

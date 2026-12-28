@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Track } from "../../domain/track";
-import { AuthFailure, type SpotifyAuth } from "../auth/spotifyAuth";
+import { PlaylistForm } from "../playlists/PlaylistForm";
+import {
+  AuthFailure,
+  type SpotifyAuth,
+  type AuthView,
+} from "../auth/spotifyAuth";
 import { Confirmation } from "../editor/Confirmation";
 import {
   excludeMatch,
@@ -16,9 +21,11 @@ import spotifyWhite from "./assets/spotify-white.png";
 export function MatchPanel({
   auth,
   tracks,
+  view,
 }: {
   auth: SpotifyAuth;
   tracks: Track[];
+  view: AuthView;
 }) {
   const { t } = useTranslation();
   const [results, setResults] = useState<Map<string, TrackMatch>>(
@@ -44,7 +51,7 @@ export function MatchPanel({
   }
 
   async function search() {
-    if (controller.current || !pending.length) return;
+    if (controller.current || !pending.length || view.playlistBusy) return;
     const run = new AbortController();
     controller.current = run;
     setBusy(true);
@@ -91,7 +98,9 @@ export function MatchPanel({
         <button
           type="button"
           className="primary"
-          disabled={busy || !pending.length || error === "quota"}
+          disabled={
+            busy || view.playlistBusy || !pending.length || error === "quota"
+          }
           onClick={() => void search()}
         >
           {t("matchSearch")}
@@ -207,6 +216,7 @@ export function MatchPanel({
                             <button
                               type="button"
                               disabled={
+                                view.playlistBusy ||
                                 candidate.track.isPlayable === false ||
                                 result.selectedTrack?.spotifyId ===
                                   candidate.track.spotifyId
@@ -230,6 +240,7 @@ export function MatchPanel({
                   {result.status === "excluded" ? (
                     <button
                       type="button"
+                      disabled={view.playlistBusy}
                       onClick={() =>
                         updateMatch(track.id, (previous) =>
                           matchTrack(
@@ -242,7 +253,11 @@ export function MatchPanel({
                       {t("matchRestore")}
                     </button>
                   ) : (
-                    <button type="button" onClick={() => setExclude(track.id)}>
+                    <button
+                      type="button"
+                      disabled={view.playlistBusy}
+                      onClick={() => setExclude(track.id)}
+                    >
                       {t("matchExclude")}
                     </button>
                   )}
@@ -252,6 +267,14 @@ export function MatchPanel({
           );
         })}
       </ol>
+      {!view.playlist && (
+        <PlaylistForm
+          auth={auth}
+          tracks={tracks}
+          matches={results}
+          busy={busy || view.playlistBusy === true}
+        />
+      )}
     </section>
   );
 }

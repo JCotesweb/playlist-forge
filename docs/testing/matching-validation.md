@@ -35,3 +35,7 @@ Una coincidencia automática requiere puntuación >=95, título y conjunto de ar
 - https://developer.spotify.com/personal/documentation/web-api/references/changes/december-2026
 - https://developer.spotify.com/personal/documentation/policy
 - https://developer.spotify.com/documentation/design
+
+## Cierre de etapa 5.8
+
+GitHub Actions 52259189556 (commit e036d8d1cfd8a359e54e3843ccf910219e6af089): comprobaciones correctas, incluido Playwright. José informó el 28/12/2026 de que la búsqueda real funcionaba correctamente en su instalación y aprobó el cierre de la etapa 5.8 y el inicio de 5.9. La prueba real se basa en su comunicación, no en observación directa del entorno.

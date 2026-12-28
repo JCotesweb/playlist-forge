@@ -318,3 +318,124 @@ test("manual choice, explicit exclusion, cancellation and restoring a match are 
   expect(screen.getByText("1 canción preparada.")).toBeTruthy();
   expect(request).toHaveBeenCalledTimes(3);
 });
+
+test("playlist creation requires explicit confirmation, omits unresolved songs, verifies privacy and order", async () => {
+  const request = vi.fn<typeof fetch>();
+  const row = {
+    id: "a".repeat(22),
+    uri: "spotify:track:" + "a".repeat(22),
+    name: "Tema",
+    artists: [{ name: "Grupo" }],
+    album: { name: "Disco" },
+  };
+  const id = "P".repeat(22);
+  const meta = {
+    id,
+    owner: { id: "test" },
+    public: false,
+    collaborative: false,
+    snapshot_id: "s",
+  };
+  const ok = (value: unknown, status = 200) =>
+    new Response(JSON.stringify(value), { status });
+  request
+    .mockResolvedValueOnce(ok(token))
+    .mockResolvedValueOnce(ok({ id: "test" }))
+    .mockResolvedValueOnce(ok({ tracks: { items: [row] } }))
+    .mockResolvedValueOnce(ok({ tracks: { items: [] } }));
+  const auth = new SpotifyAuth(config, {
+    storage: sessionStorage,
+    navigate: vi.fn(),
+    request,
+    now: Date.now,
+  });
+  render(
+    <App
+      auth={auth}
+      restoredDraft={{
+        ...draft,
+        tracks: [
+          { ...draft.tracks[0], artist: "Grupo" },
+          { id: "two", title: "Otra", source: "manual" },
+        ],
+      }}
+    />,
+  );
+  await act(async () => {
+    await auth.resume({ code: "abc", verifier: "v".repeat(43) });
+  });
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Revisar creación",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Buscar siguiente tanda" }),
+    );
+  });
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Nombre de la playlist" }),
+    { target: { value: "Prueba Playlist Forge" } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Revisar creación" }));
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(
+    screen.getByText(
+      "Se creará «Prueba Playlist Forge». Canciones confirmadas: 1, en el orden del borrador. Canciones omitidas: 1. Esta acción escribe en Spotify.",
+    ),
+  ).toBeTruthy();
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Nombre de la playlist" }),
+    { target: { value: "Prueba nueva" } },
+  );
+  expect(screen.getByRole("alert").textContent).toContain("Han cambiado");
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Confirmar y crear playlist",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Revisar creación" }));
+  fireEvent.click(
+    within(
+      screen.getByRole("region", {
+        name: "¿Crear playlist privada en Spotify?",
+      }),
+    ).getByRole("button", { name: "Cancelar" }),
+  );
+  expect(request).toHaveBeenCalledTimes(4);
+  fireEvent.click(screen.getByRole("button", { name: "Revisar creación" }));
+  request
+    .mockResolvedValueOnce(ok({ id }, 201))
+    .mockResolvedValueOnce(ok(meta))
+    .mockResolvedValueOnce(ok({ offset: 0, total: 0, items: [] }))
+    .mockResolvedValueOnce(ok(meta))
+    .mockResolvedValueOnce(ok({ snapshot_id: "snapshot" }, 201))
+    .mockResolvedValueOnce(ok(meta))
+    .mockResolvedValueOnce(
+      ok({ offset: 0, total: 1, items: [{ item: { uri: row.uri } }] }),
+    )
+    .mockResolvedValueOnce(ok(meta));
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar y crear playlist" }),
+    );
+  });
+  expect(
+    screen.getByText("Playlist privada creada y verificada."),
+  ).toBeTruthy();
+  expect(
+    screen.getByText("Canciones verificadas en orden: 1 de 1."),
+  ).toBeTruthy();
+  expect(
+    screen
+      .getByRole("link", { name: "Abrir playlist en Spotify" })
+      .getAttribute("href"),
+  ).toBe("https://open.spotify.com/playlist/" + id);
+  expect(request).toHaveBeenCalledTimes(12);
+  expect(sessionStorage.length).toBe(0);
+});

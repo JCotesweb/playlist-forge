@@ -22,6 +22,10 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
   let exchange = 0;
   let api = 0;
   let searches = 0;
+  const playlistId = "P".repeat(22);
+  const items: string[] = [];
+  let creates = 0;
+  let inserts = 0;
   await context.route("https://accounts.spotify.com/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -81,6 +85,55 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
               },
             ],
           },
+        },
+      });
+    }
+    if (url.pathname === "/v1/me/playlists") {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON()).toEqual({
+        name: "Prueba Playlist Forge",
+        description: "",
+        public: false,
+        collaborative: false,
+      });
+      creates++;
+      return route.fulfill({ status: 201, headers, json: { id: playlistId } });
+    }
+    const playlistPath = "/v1/playlists/" + playlistId;
+    if (url.pathname === playlistPath) {
+      expect(route.request().method()).toBe("GET");
+      return route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          id: playlistId,
+          owner: { id: "fake-id" },
+          public: false,
+          collaborative: false,
+          snapshot_id: "snapshot-" + items.length,
+        },
+      });
+    }
+    if (url.pathname === playlistPath + "/items") {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON();
+        expect(body).toEqual({ uris: ["spotify:track:" + "a".repeat(22)] });
+        items.push(...body.uris);
+        inserts++;
+        return route.fulfill({
+          status: 201,
+          headers,
+          json: { snapshot_id: "snapshot-" + items.length },
+        });
+      }
+      expect(route.request().method()).toBe("GET");
+      return route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          offset: 0,
+          total: items.length,
+          items: items.map((uri) => ({ item: { uri } })),
         },
       });
     }
@@ -165,6 +218,29 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
       session: sessionStorage.length,
     })),
   ).toEqual({ local: 0, session: 0 });
+  expect(creates).toBe(0);
+  await page
+    .getByRole("textbox", { name: "Nombre de la playlist", exact: true })
+    .fill("Prueba Playlist Forge");
+  await page
+    .getByRole("button", { name: "Revisar creación", exact: true })
+    .click();
+  expect(creates).toBe(0);
+  await page
+    .getByRole("button", { name: "Confirmar y crear playlist", exact: true })
+    .click();
+  await expect(
+    page.getByText("Playlist privada creada y verificada.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Canciones verificadas en orden: 1 de 1.", { exact: true }),
+  ).toBeVisible();
+  expect(creates).toBe(1);
+  expect(inserts).toBe(1);
+  expect(items).toEqual(["spotify:track:" + "a".repeat(22)]);
+  await expect(
+    page.getByRole("link", { name: "Abrir playlist en Spotify", exact: true }),
+  ).toHaveAttribute("href", "https://open.spotify.com/playlist/" + playlistId);
   await page
     .getByRole("button", { name: "Desconectar Spotify", exact: true })
     .click();
@@ -202,6 +278,9 @@ test("production build refuses OAuth callback and still allows public export", a
   ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Buscar siguiente tanda", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Revisar creación", exact: true }),
   ).toHaveCount(0);
   expect(requests).toBe(0);
 });

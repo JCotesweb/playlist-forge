@@ -3,7 +3,7 @@
 Creación de listas de Spotify.
 
 Aplicación de portfolio, gratuita y no comercial, para preparar listas de canciones.
-Estado: 0.4.0 en preparación (etapa 5.8). Modo público validado; OAuth local verificado por José. Búsqueda y coincidencias locales implementadas, pendientes de validación remota y real. En producción no hay llamadas a API.
+Estado: 0.5.0 en preparación (etapa 5.9). Modo público, OAuth y búsqueda local validados. Creación de playlists privadas implementada, pendiente de validación remota y real. En producción no hay llamadas a API.
 
 ## Desarrollo
 
@@ -29,4 +29,8 @@ En el Dashboard verifica el nivel Personal y registra exactamente http://127.0.0
 
 ## Búsqueda de coincidencias (etapa 5.8)
 
-Una vez verificada la conexión local, pulsa Buscar siguiente tanda. Se consultan hasta 25 canciones por acción y 10 candidatos por canción, secuencialmente; el límite del borrador sigue en 1.000. Revisa las alternativas, selecciona manualmente si procede o confirma la exclusión de Spotify. La exportación sigue usando exclusivamente las entradas originales. Los resultados se pierden al salir del paso, verificar el acceso de nuevo, desconectar o recargar. No se crea ninguna playlist en esta etapa. Ver docs/testing/matching-validation.md.
+Una vez verificada la conexión local, pulsa Buscar siguiente tanda. Se consultan hasta 25 canciones por acción y 10 candidatos por canción, secuencialmente; el límite del borrador sigue en 1.000. Revisa las alternativas, selecciona manualmente si procede o confirma la exclusión de Spotify. La exportación sigue usando exclusivamente las entradas originales. Los resultados se pierden al salir del paso, verificar el acceso de nuevo, desconectar o recargar. No hay escritura mientras se buscan coincidencias. Ver docs/testing/matching-validation.md.
+
+## Creación privada (etapa 5.9)
+
+Después de confirmar coincidencias, escribe un nombre y una descripción opcional. Revisa las canciones omitidas y pulsa Revisar creación; solo Confirmar y crear playlist inicia la escritura. La lista se crea privada, no colaborativa, con las canciones confirmadas en orden. Se comprueba la propiedad y visibilidad antes de insertar, y el contenido ordenado y la privacidad al finalizar. Si la respuesta de creación se pierde, comprueba tu biblioteca de Spotify: no se repetirá automáticamente. Si una inserción se rechaza, solo se permite reanudar explícitamente tras verificar el prefijo exacto aceptado; una inserción de resultado incierto no se repite. El registro temporal de creación se pierde al desconectar o recargar. Ver docs/testing/playlist-validation.md.

@@ -1,3 +1,11 @@
+import { playlistGateway } from "../playlists/playlistApi";
+import {
+  PlaylistFailure,
+  PlaylistOperation,
+  validPlan,
+  type PlaylistPlan,
+  type PlaylistResult,
+} from "../playlists/playlistService";
 import {
   parseSearch,
   searchUrl,
@@ -28,13 +36,16 @@ type Failure =
   | "quota"
   | "unauthorized"
   | "profile"
-  | "search";
+  | "search"
+  | "playlist";
 export type AuthView = {
   status:
     "idle" | "preparing" | "redirecting" | "checking" | "connected" | "error";
   error?: Failure;
   name?: string;
   searching?: boolean;
+  playlistBusy?: boolean;
+  playlist?: PlaylistResult;
 };
 interface Session {
   access: string;
@@ -102,6 +113,9 @@ function parseSession(
 /** Tokens and profile exist only in this object in memory, never in React props, storage or logs. */
 export class SpotifyAuth {
   #session: Session | null = null;
+  #userId: string | null = null;
+  #playlist: PlaylistOperation | null = null;
+  #playlistBusy = false;
   #view: AuthView = { status: "idle" };
   #listeners = new Set<() => void>();
   #generation = 0;
@@ -119,7 +133,15 @@ export class SpotifyAuth {
     return () => this.#listeners.delete(listener);
   };
   #publish(view: AuthView) {
-    this.#view = view;
+    // Keep an attempted write outcome visible even if access is rejected.
+    const { playlist: _playlist, playlistBusy: _busy, ...base } = view;
+    void _playlist;
+    void _busy;
+    this.#view = {
+      ...base,
+      ...(this.#playlist ? { playlist: this.#playlist.result } : {}),
+      ...(this.#playlistBusy ? { playlistBusy: true } : {}),
+    };
     this.#listeners.forEach((listener) => listener());
   }
   #busy() {
@@ -141,6 +163,9 @@ export class SpotifyAuth {
     this.#controller?.abort();
     this.#controller = null;
     this.#session = null;
+    this.#userId = null;
+    this.#playlist = null;
+    this.#playlistBusy = false;
     clearReturn(this.deps.storage);
     this.#publish({ status: "idle" });
   };
@@ -282,6 +307,172 @@ export class SpotifyAuth {
       }
     }
   }
+  /** Create exactly one private playlist after an explicit UI confirmation. */
+  async createPrivatePlaylist(plan: PlaylistPlan) {
+    if (
+      this.#playlist ||
+      this.#controller ||
+      !this.#session ||
+      this.#view.status !== "connected" ||
+      !this.#userId ||
+      !validPlan(plan)
+    )
+      return;
+    const operation = new PlaylistOperation(plan, () => {
+      if (this.#playlist === operation) this.#publish(this.#view);
+    });
+    this.#playlist = operation;
+    await this.#runPlaylist("start");
+  }
+  async checkCreatedPlaylist() {
+    await this.#runPlaylist("check");
+  }
+  async resumeCreatedPlaylist() {
+    await this.#runPlaylist("resume");
+  }
+  clearCompletedPlaylist() {
+    if (
+      this.#controller ||
+      !this.#playlist ||
+      !["success", "failed"].includes(this.#playlist.result.status)
+    )
+      return;
+    this.#playlist = null;
+    this.#publish(this.#view);
+  }
+
+  async #runPlaylist(action: "start" | "check" | "resume") {
+    const operation = this.#playlist;
+    if (
+      !operation ||
+      this.#controller ||
+      !this.#session ||
+      this.#view.status !== "connected" ||
+      !this.#userId ||
+      (action !== "start" && !operation.result.id)
+    )
+      return;
+    const generation = ++this.#generation;
+    const controller = new AbortController();
+    this.#controller = controller;
+    this.#playlistBusy = true;
+    this.#publish(this.#view);
+    try {
+      const gateway = playlistGateway(
+        (url, method, body) =>
+          this.#playlistRequest(
+            url,
+            method,
+            body,
+            controller.signal,
+            generation,
+          ),
+        this.#userId,
+      );
+      await operation[action](gateway);
+    } finally {
+      if (generation === this.#generation) {
+        this.#controller = null;
+        this.#playlistBusy = false;
+        this.#publish(this.#view);
+      }
+    }
+  }
+
+  /** No replay of POST whatsoever; a GET can refresh and retry a 401 once. */
+  async #playlistRequest(
+    url: string,
+    method: "GET" | "POST",
+    body: unknown,
+    operationSignal: AbortSignal,
+    generation: number,
+  ): Promise<unknown> {
+    const ensure = () => {
+      if (
+        generation !== this.#generation ||
+        operationSignal.aborted ||
+        !this.#session ||
+        this.#view.status !== "connected"
+      )
+        throw new PlaylistFailure("unauthorized", true);
+      if (this.#quotaExhausted) throw new PlaylistFailure("quota", true);
+      if (this.deps.now() < this.#retryAt)
+        throw new PlaylistFailure("limited", true);
+      return this.#session;
+    };
+    let session = ensure();
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    operationSignal.addEventListener("abort", cancel, { once: true });
+    const timeout = setTimeout(cancel, 20000);
+    const signal = controller.signal;
+    let dispatched = false;
+    let response: Response | undefined;
+    try {
+      const refresh = async () => {
+        session = await this.#refresh(session, signal);
+        ensure();
+        if (signal.aborted) throw new AuthFailure("network");
+        this.#session = session;
+      };
+      const expired = session.expiresAt <= this.deps.now() + 60000;
+      if (expired) await refresh();
+      const request = () => {
+        ensure();
+        if (signal.aborted) throw new AuthFailure("network");
+        dispatched = true;
+        return this.#request(
+          url,
+          {
+            method,
+            headers: {
+              Authorization: "Bearer " + session.access,
+              ...(method === "POST"
+                ? { "Content-Type": "application/json" }
+                : {}),
+            },
+            ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
+          },
+          signal,
+        );
+      };
+      response = await request();
+      if (method === "GET" && response.status === 401 && !expired) {
+        await refresh();
+        response = await request();
+      }
+      await this.#checkStatus(response, "playlist");
+      if (response.status !== (method === "POST" ? 201 : 200))
+        throw new AuthFailure("playlist");
+      const value: unknown = await response.json();
+      ensure();
+      if (signal.aborted) throw new AuthFailure("network");
+      return value;
+    } catch (error) {
+      // A late successful response after cancellation must not be used or replayed.
+      const reason =
+        error instanceof AuthFailure || error instanceof PlaylistFailure
+          ? error.reason
+          : "network";
+      if (
+        generation === this.#generation &&
+        ["unauthorized", "forbidden", "token", "scopes"].includes(reason)
+      ) {
+        this.#session = null;
+        this.#userId = null;
+        this.#publish({ status: "error", error: reason as Failure });
+      }
+      const rejected =
+        !dispatched ||
+        Boolean(
+          response && [400, 401, 403, 404, 429].includes(response.status),
+        );
+      throw new PlaylistFailure(reason, rejected);
+    } finally {
+      clearTimeout(timeout);
+      operationSignal.removeEventListener("abort", cancel);
+    }
+  }
   async #run(
     operation: (signal: AbortSignal, generation: number) => Promise<void>,
   ) {
@@ -387,6 +578,7 @@ export class SpotifyAuth {
     if (generation !== this.#generation) return;
     if (signal.aborted) throw new AuthFailure("network");
     this.#session = current;
+    this.#userId = profile.id;
     this.#publish({
       status: "connected",
       name:

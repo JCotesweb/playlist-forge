@@ -1,3 +1,4 @@
+import { PlaylistOutcome } from "../features/playlists/PlaylistOutcome";
 import { MatchPanel } from "../features/matching/MatchPanel";
 import type { SpotifyAuth, AuthView } from "../features/auth/spotifyAuth";
 import type { PlaylistDraft } from "../domain/track";
@@ -108,9 +109,9 @@ function PlaylistWorkflow({
     auth?.subscribe ?? noSubscribe,
     auth?.getSnapshot ?? noSnapshot,
   );
-  const authBusy = ["preparing", "redirecting", "checking"].includes(
-    authView.status,
-  );
+  const authBusy =
+    authView.playlistBusy === true ||
+    ["preparing", "redirecting", "checking"].includes(authView.status);
   const [method, setMethod] = useState<"text" | "csv">(
     restoredDraft?.tracks.some((track) => track.source === "csv")
       ? "csv"
@@ -124,7 +125,10 @@ function PlaylistWorkflow({
   );
 
   const hasInput = Boolean(
-    state.text.trim() || state.draft?.tracks.length || csv,
+    state.text.trim() ||
+    state.draft?.tracks.length ||
+    csv ||
+    authView.playlistBusy,
   );
   useEffect(() => {
     if (!hasInput) return;
@@ -201,6 +205,7 @@ function PlaylistWorkflow({
           onChange={onPreferencesChange}
         />
         {auth && <AuthStatus auth={auth} view={authView} />}
+        {auth && <PlaylistOutcome auth={auth} view={authView} />}
         {!auth && invalidCallback && (
           <p role="alert">{t("authError_invalidReturn")}</p>
         )}
@@ -237,6 +242,7 @@ function PlaylistWorkflow({
                   <MatchPanel
                     key={state.draft.id + ":" + state.draft.revision}
                     auth={auth}
+                    view={authView}
                     tracks={state.draft.tracks}
                   />
                 )}

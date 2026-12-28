@@ -1,6 +1,15 @@
 # Cambios
 
-## 0.4.0 (en preparación)
+## 0.5.0 (en preparación)
+
+### Etapa 5.9 — creación privada local
+
+- Configuración de nombre, descripción opcional y confirmación de canciones omitidas.
+- Creación privada no colaborativa, escritura por lotes de hasta 100 y verificación de propiedad, privacidad, orden y duplicados.
+- Resultados comprobados, parciales, conflictivos o inciertos; reanudación explícita de rechazos verificados, sin repetir escrituras dudosas.
+- Sin dependencias nuevas, nuevos permisos ni integración pública activa.
+
+## 0.4.0
 
 ### Etapa 5.8 — búsqueda y coincidencias locales
 

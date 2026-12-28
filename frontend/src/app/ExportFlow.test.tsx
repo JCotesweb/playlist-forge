@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -111,8 +112,11 @@ test("clipboard denial shows selected manual text; download error preserves the 
   })) as HTMLTextAreaElement;
   expect(fallback.value).toBe("A - Tema\nOtra");
   expect(fallback.readOnly).toBe(true);
-  expect(document.activeElement).toBe(fallback);
-  expect(fallback.selectionEnd).toBe(fallback.value.length);
+  // The fallback is rendered before its focus/selection effect finishes.
+  await waitFor(() => {
+    expect(document.activeElement).toBe(fallback);
+    expect(fallback.selectionEnd).toBe(fallback.value.length);
+  });
 });
 
 test("manual links are only anchors, use safe origin and new-tab protection", () => {
