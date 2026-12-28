@@ -65,7 +65,6 @@ export function exactPrefix(
 
 export type PlaylistStatus =
   | "creating"
-  | "privatizing"
   | "adding"
   | "verifying"
   | "success"
@@ -80,7 +79,6 @@ export interface PlaylistResult {
   omitted: number;
   acknowledged: number;
   insertionStarted: boolean;
-  privacyRepairFailed?: boolean;
   verified?: number;
   canResume: boolean;
   reason?: string;
@@ -98,7 +96,6 @@ export class PlaylistFailure extends Error {
 
 export type PlaylistCheckIssue =
   | "ownerMismatch"
-  | "visibilityMismatch"
   | "collaborationMismatch"
   | "snapshotChanged"
   | "unexpectedCount"
@@ -106,7 +103,6 @@ export type PlaylistCheckIssue =
 
 export interface PlaylistGateway {
   create(plan: PlaylistPlan): Promise<string>;
-  repairPrivacy?(id: string): Promise<boolean>;
   append(id: string, uris: readonly string[]): Promise<void>;
   inspect(
     id: string,
@@ -124,9 +120,7 @@ const failure = (error: unknown) =>
 /**
  * One creation attempt in memory. An unknown POST outcome cannot be replayed.
  * A known rejected append may be resumed only after a stable, exact prefix
- * has been read and the user explicitly requests continuation. A visibility
- * conflict before insertion may be recovered only after a new private, empty,
- * owned and stable inspection, followed by explicit continuation.
+ * has been read and the user explicitly requests continuation.
  */
 export class PlaylistOperation {
   readonly #plan: PlaylistPlan;
@@ -177,50 +171,10 @@ export class PlaylistOperation {
       }
       this.#safeResume = true;
       this.#set({ id, status: "verifying" });
-      // Confirm ownership, private visibility and an empty list BEFORE inserting.
-      let current = await this.#inspect(gateway);
-      if (current === 0) {
-        await this.#append(gateway, 0);
-        return;
-      }
-      if (
-        this.#state.reason !== "visibilityMismatch" ||
-        !this.#safeResume ||
-        !gateway.repairPrivacy
-      )
-        return;
-      // Only this initial, explicitly confirmed creation may repair privacy.
-      this.#set({ status: "privatizing" });
-      let repaired: boolean;
-      try {
-        repaired = await gateway.repairPrivacy(id);
-      } catch (error) {
-        const reason = failure(error).reason;
-        if (
-          [
-            "ownerMismatch",
-            "collaborationMismatch",
-            "snapshotChanged",
-            "initialContent",
-          ].includes(reason)
-        ) {
-          this.#safeResume = false;
-          this.#set({ status: "conflict", reason });
-        } else {
-          this.#set({
-            status: "conflict",
-            reason: "visibilityMismatch",
-            privacyRepairFailed: true,
-          });
-        }
-        return;
-      }
-      // Never infer privacy from the update response; always read again.
-      current = await this.#inspect(gateway);
-      if (repaired && current === 0 && this.#state.canResume)
-        await this.#append(gateway, 0);
-      else if (this.#state.reason === "visibilityMismatch")
-        this.#set({ privacyRepairFailed: true });
+      // Confirm ownership, non-collaboration and an empty list BEFORE inserting.
+      // Visibility is not a requirement; Spotify may report it inconsistently.
+      const current = await this.#inspect(gateway);
+      if (current === 0) await this.#append(gateway, 0);
     } finally {
       this.#running = false;
     }
@@ -294,13 +248,7 @@ export class PlaylistOperation {
         this.#plan.uris.length,
       );
       if (!actual.compatible || !exactPrefix(actual.uris, this.#plan.uris)) {
-        // Only a privacy conflict before any insertion may be recovered.
-        if (
-          this.#state.insertionStarted ||
-          actual.issue !== "visibilityMismatch" ||
-          actual.uris.length !== 0
-        )
-          this.#safeResume = false;
+        this.#safeResume = false;
         this.#set({
           status: "conflict",
           reason: actual.issue ?? "mismatch",

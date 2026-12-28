@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 const local = "http://127.0.0.1:5173/playlist-forge/";
 const headers = {
   "access-control-allow-origin": "http://127.0.0.1:5173",
-  "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "authorization, content-type",
 };
 const mockToken = {
@@ -11,14 +11,13 @@ const mockToken = {
   refresh_token: "fake-test-refresh",
   token_type: "Bearer",
   expires_in: 3600,
-  scope: "playlist-modify-private playlist-read-private",
+  scope: "playlist-modify-public",
 };
 
 async function localPlaylistFlow(
   page: Page,
   context: BrowserContext,
-  startsPublic: boolean,
-  automaticPrivacy = false,
+  reportedVisibility: boolean | null,
 ) {
   let authorize: URL | undefined;
   let exchange = 0;
@@ -28,8 +27,7 @@ async function localPlaylistFlow(
   const items: string[] = [];
   let creates = 0;
   let inserts = 0;
-  let privacyWrites = 0;
-  let isPublic = startsPublic;
+
   await context.route("https://accounts.spotify.com/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -59,9 +57,7 @@ async function localPlaylistFlow(
     await route.fulfill({
       status: 200,
       headers,
-      json: automaticPrivacy
-        ? { ...mockToken, scope: mockToken.scope + " playlist-modify-public" }
-        : mockToken,
+      json: mockToken,
     });
   });
   await context.route("https://api.spotify.com/**", async (route) => {
@@ -103,7 +99,7 @@ async function localPlaylistFlow(
       expect(route.request().postDataJSON()).toEqual({
         name: "Prueba Playlist Forge",
         description: "",
-        public: false,
+        public: true,
         collaborative: false,
       });
       creates++;
@@ -111,15 +107,6 @@ async function localPlaylistFlow(
     }
     const playlistPath = "/v1/playlists/" + playlistId;
     if (url.pathname === playlistPath) {
-      if (route.request().method() === "PUT") {
-        expect(automaticPrivacy).toBe(true);
-        expect(isPublic).toBe(true);
-        expect(items).toHaveLength(0);
-        expect(route.request().postDataJSON()).toEqual({ public: false });
-        privacyWrites++;
-        isPublic = false;
-        return route.fulfill({ status: 200, headers });
-      }
       expect(route.request().method()).toBe("GET");
       return route.fulfill({
         status: 200,
@@ -127,7 +114,7 @@ async function localPlaylistFlow(
         json: {
           id: playlistId,
           owner: { id: "fake-id" },
-          public: isPublic,
+          public: reportedVisibility,
           collaborative: false,
           snapshot_id: "snapshot-" + items.length,
         },
@@ -135,7 +122,6 @@ async function localPlaylistFlow(
     }
     if (url.pathname === playlistPath + "/items") {
       if (route.request().method() === "POST") {
-        expect(isPublic).toBe(false);
         const body = route.request().postDataJSON();
         expect(body).toEqual({ uris: ["spotify:track:" + "a".repeat(22)] });
         items.push(...body.uris);
@@ -181,9 +167,7 @@ async function localPlaylistFlow(
       exact: true,
     }),
   ).toBeVisible();
-  expect(authorize?.searchParams.get("scope")).toBe(
-    mockToken.scope + " playlist-modify-public",
-  );
+  expect(authorize?.searchParams.get("scope")).toBe(mockToken.scope);
   expect(authorize?.searchParams.get("code_challenge_method")).toBe("S256");
   expect(exchange).toBe(1);
   expect(api).toBe(1);
@@ -251,47 +235,14 @@ async function localPlaylistFlow(
   await page
     .getByRole("button", { name: "Confirmar y crear playlist", exact: true })
     .click();
-  if (startsPublic && !automaticPrivacy) {
-    await expect(
-      page.getByText("Spotify no confirma que la playlist sea privada.", {
-        exact: true,
-      }),
-    ).toBeVisible();
-    expect(creates).toBe(1);
-    expect(inserts).toBe(0);
-    // Simulate the user making the existing playlist private in Spotify.
-    isPublic = false;
-    await page
-      .getByRole("button", { name: "Comprobar playlist de nuevo", exact: true })
-      .click();
-    await expect(
-      page.getByText(
-        "Playlist privada y vacía comprobada. Puedes añadir las canciones a esta misma lista.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Spotify no confirma que la playlist sea privada.", {
-        exact: true,
-      }),
-    ).toHaveCount(0);
-    expect(inserts).toBe(0);
-    await page
-      .getByRole("button", {
-        name: "Añadir canciones a esta playlist",
-        exact: true,
-      })
-      .click();
-  }
   await expect(
-    page.getByText("Playlist privada creada y verificada.", { exact: true }),
+    page.getByText("Playlist creada y canciones verificadas.", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Canciones verificadas en orden: 1 de 1.", { exact: true }),
   ).toBeVisible();
   expect(creates).toBe(1);
   expect(inserts).toBe(1);
-  expect(privacyWrites).toBe(automaticPrivacy ? 1 : 0);
   expect(items).toEqual(["spotify:track:" + "a".repeat(22)]);
   await expect(
     page.getByRole("link", { name: "Abrir playlist en Spotify", exact: true }),
@@ -308,14 +259,14 @@ test("PKCE local flow returns draft, verifies access, and disconnects without st
   page,
   context,
 }) => {
-  await localPlaylistFlow(page, context, false);
+  await localPlaylistFlow(page, context, true);
 });
 
-test("a playlist created as public is recovered only after manual privacy correction", async ({
+test("a playlist reporting false visibility still verifies its songs", async ({
   page,
   context,
 }) => {
-  await localPlaylistFlow(page, context, true);
+  await localPlaylistFlow(page, context, false);
 });
 
 test("production build refuses OAuth callback and still allows public export", async ({
@@ -354,9 +305,9 @@ test("production build refuses OAuth callback and still allows public export", a
   expect(requests).toBe(0);
 });
 
-test("public playlist is made private automatically before inserting", async ({
+test("a playlist with unknown visibility still verifies its songs", async ({
   page,
   context,
 }) => {
-  await localPlaylistFlow(page, context, true, true);
+  await localPlaylistFlow(page, context, null);
 });

@@ -16,7 +16,6 @@ export function AuthControls({
   return (
     <>
       <p>{t("authLocalOnly")}</p>
-      <p>{t("authPrivacyRepairNotice")}</p>
       <p>{t("authReturnNotice")}</p>
       <button
         className="primary"

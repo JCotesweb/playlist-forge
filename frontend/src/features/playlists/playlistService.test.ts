@@ -26,7 +26,7 @@ const plan: PlaylistPlan = {
 const meta = {
   id,
   owner: { id: owner },
-  public: false,
+  public: true,
   collaborative: false,
   snapshot_id: "snapshot",
 };
@@ -200,7 +200,7 @@ test("network failure after POST can verify success but never offers uncertain r
   expect(operation.result.status).toBe("success");
 });
 
-test("unexpected initial content, wrong order, privacy change or acknowledged prefix regression block writes", async () => {
+test("unexpected initial content, wrong order, metadata conflict or acknowledged prefix regression block writes", async () => {
   for (const mismatch of [
     { compatible: false, uris: [] },
     { compatible: true, uris: [first] },
@@ -237,11 +237,11 @@ test("unexpected initial content, wrong order, privacy change or acknowledged pr
   expect(operation.result.canResume).toBe(false);
 });
 
-test("fixed endpoints and JSON private creation; paginated read verifies snapshots and preserves repetitions", async () => {
+test("fixed endpoints and JSON public creation; paginated read verifies snapshots and preserves repetitions", async () => {
   const request = vi.fn(
     async (
       url: string,
-      method: "GET" | "POST" | "PUT",
+      method: "GET" | "POST",
       body?: unknown,
     ): Promise<unknown> => {
       if (url.endsWith("/me/playlists")) {
@@ -249,7 +249,7 @@ test("fixed endpoints and JSON private creation; paginated read verifies snapsho
         expect(body).toEqual({
           name: "Test",
           description: "",
-          public: false,
+          public: true,
           collaborative: false,
         });
         return { id };
@@ -307,12 +307,6 @@ test("malformed API responses, legacy track field, conflicts and snapshot change
   await expect(gateway.append(id, [first])).rejects.toMatchObject({
     reason: "response",
   });
-  request.mockResolvedValueOnce({ ...meta, public: true });
-  expect(await gateway.inspect(id, 1)).toEqual({
-    compatible: false,
-    uris: [],
-    issue: "visibilityMismatch",
-  });
   request.mockResolvedValueOnce({ ...meta, owner: null });
   await expect(gateway.inspect(id, 1)).rejects.toMatchObject({
     reason: "response",
@@ -365,8 +359,6 @@ test("malformed API responses, legacy track field, conflicts and snapshot change
 
 test.each([
   [{ ...meta, owner: { id: "another" } }, "ownerMismatch"],
-  [{ ...meta, public: true }, "visibilityMismatch"],
-  [{ ...meta, public: null }, "visibilityMismatch"],
   [{ ...meta, collaborative: true }, "collaborationMismatch"],
 ])(
   "preflight conflict exposes the reason without dispatching insertion",
@@ -410,75 +402,6 @@ test("snapshot change on final verification identifies the insertion phase", asy
   expect(gateway.append).toHaveBeenCalledTimes(1);
 });
 
-test("a corrected visibility conflict permits explicit first insertion without creating another playlist", async () => {
-  const { gateway, operation, actual } = fixture();
-  const visibilityConflict = {
-    compatible: false,
-    uris: [],
-    issue: "visibilityMismatch" as const,
-  };
-  vi.mocked(gateway.inspect)
-    .mockResolvedValueOnce(visibilityConflict)
-    .mockResolvedValueOnce(visibilityConflict);
-  await operation.start(gateway);
-  expect(operation.result).toMatchObject({
-    status: "conflict",
-    reason: "visibilityMismatch",
-    insertionStarted: false,
-    canResume: false,
-  });
-  await operation.check(gateway);
-  await operation.resume(gateway);
-  expect(gateway.append).not.toHaveBeenCalled();
-  await operation.check(gateway);
-  expect(operation.result).toMatchObject({
-    status: "partial",
-    verified: 0,
-    insertionStarted: false,
-    canResume: true,
-    reason: undefined,
-  });
-  expect(gateway.append).not.toHaveBeenCalled();
-  await operation.resume(gateway);
-  expect(gateway.create).toHaveBeenCalledTimes(1);
-  expect(gateway.append).toHaveBeenCalledTimes(1);
-  expect(gateway.append).toHaveBeenCalledWith(id, plan.uris);
-  expect(actual).toEqual(plan.uris);
-  expect(operation.result).toMatchObject({ status: "success", verified: 3 });
-});
-
-test("a recovered privacy conflict is checked again before writing", async () => {
-  const { gateway, operation } = fixture();
-  const conflict = {
-    compatible: false,
-    uris: [],
-    issue: "visibilityMismatch" as const,
-  };
-  vi.mocked(gateway.inspect).mockResolvedValueOnce(conflict);
-  await operation.start(gateway);
-  await operation.check(gateway);
-  expect(operation.result.canResume).toBe(true);
-  vi.mocked(gateway.inspect).mockResolvedValueOnce(conflict);
-  await operation.resume(gateway);
-  expect(operation.result.canResume).toBe(false);
-  expect(gateway.append).not.toHaveBeenCalled();
-  await operation.check(gateway);
-  expect(operation.result.canResume).toBe(true);
-  vi.mocked(gateway.inspect).mockResolvedValueOnce({
-    compatible: true,
-    uris: [first],
-  });
-  await operation.resume(gateway);
-  expect(operation.result).toMatchObject({
-    status: "conflict",
-    reason: "initialContent",
-    canResume: false,
-  });
-  expect(gateway.append).not.toHaveBeenCalled();
-  await operation.check(gateway);
-  expect(operation.result.canResume).toBe(false);
-});
-
 test.each([
   "ownerMismatch",
   "collaborationMismatch",
@@ -486,7 +409,7 @@ test.each([
   "unexpectedCount",
   "invalidItem",
 ] as const)(
-  "a %s conflict cannot be recovered as a privacy conflict",
+  "a %s conflict cannot be recovered by rechecking",
   async (issue) => {
     const { gateway, operation } = fixture();
     vi.mocked(gateway.inspect).mockResolvedValueOnce({
@@ -502,69 +425,40 @@ test.each([
   },
 );
 
-test("privacy conflicts after an insertion attempt still block resumption", async () => {
-  const { gateway, operation } = fixture();
-  vi.mocked(gateway.append).mockRejectedValueOnce(
-    new PlaylistFailure("limited", true),
-  );
-  vi.mocked(gateway.inspect)
-    .mockResolvedValueOnce({ compatible: true, uris: [] })
-    .mockResolvedValueOnce({
-      compatible: false,
-      uris: [],
-      issue: "visibilityMismatch",
-    });
-  await operation.start(gateway);
-  await operation.check(gateway);
-  await operation.resume(gateway);
-  expect(operation.result.canResume).toBe(false);
-  expect(gateway.append).toHaveBeenCalledTimes(1);
-});
-
-test.each([
-  { ...meta, public: null },
-  { ...meta, public: true, collaborative: true },
-  { ...meta, public: true, owner: { id: "other" } },
-])(
-  "automatic repair cannot write without explicit public visibility and safe ownership",
-  async (metadata) => {
+test.each([true, false, null])(
+  "public creation verifies songs without enforcing visibility: %s",
+  async (visibility) => {
     const request = vi.fn<Parameters<typeof playlistGateway>[0]>();
+    const metadata = { ...meta, public: visibility };
+    const tracks = {
+      offset: 0,
+      total: plan.uris.length,
+      items: plan.uris.map((uri) => ({ item: { uri } })),
+    };
     request
       .mockResolvedValueOnce({ id })
       .mockResolvedValueOnce(metadata)
+      .mockResolvedValueOnce({ offset: 0, total: 0, items: [] })
+      .mockResolvedValueOnce(metadata)
+      .mockResolvedValueOnce({ snapshot_id: "new" })
+      .mockResolvedValueOnce(metadata)
+      .mockResolvedValueOnce(tracks)
       .mockResolvedValueOnce(metadata);
     const operation = new PlaylistOperation(plan, vi.fn());
-    await operation.start(playlistGateway(request, owner, true));
+    await operation.start(playlistGateway(request, owner));
+    expect(operation.result).toMatchObject({ status: "success", verified: 3 });
     expect(
-      request.mock.calls.filter(([, method]) => method === "PUT"),
-    ).toHaveLength(0);
-    expect(operation.result.insertionStarted).toBe(false);
+      request.mock.calls
+        .filter(([, method]) => method === "POST")
+        .map(([, , body]) => body),
+    ).toEqual([
+      {
+        name: plan.name,
+        description: plan.description,
+        public: true,
+        collaborative: false,
+      },
+      { uris: plan.uris },
+    ]);
   },
 );
-
-test("automatic privacy repair refuses nonempty playlist or changed snapshot", async () => {
-  for (const changed of [false, true]) {
-    const request = vi.fn<Parameters<typeof playlistGateway>[0]>();
-    const publicMeta = { ...meta, public: true };
-    request
-      .mockResolvedValueOnce({ id })
-      .mockResolvedValueOnce(publicMeta)
-      .mockResolvedValueOnce(publicMeta)
-      .mockResolvedValueOnce(
-        changed
-          ? { offset: 0, total: 0, items: [] }
-          : { offset: 0, total: 1, items: [{ item: { uri: first } }] },
-      )
-      .mockResolvedValueOnce({ ...publicMeta, snapshot_id: "changed" });
-    const operation = new PlaylistOperation(plan, vi.fn());
-    await operation.start(playlistGateway(request, owner, true));
-    expect(operation.result).toMatchObject({
-      status: "conflict",
-      reason: changed ? "snapshotChanged" : "initialContent",
-      insertionStarted: false,
-    });
-    expect(
-      request.mock.calls.filter(([, method]) => method === "PUT"),
-    ).toHaveLength(0);
-  }
-});

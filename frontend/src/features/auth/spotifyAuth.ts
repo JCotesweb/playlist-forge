@@ -15,8 +15,7 @@ import type { Track, PlaylistDraft } from "../../domain/track";
 import {
   authorizeUrl,
   challengeFor,
-  PRIVATE_SCOPES,
-  PRIVACY_REPAIR_SCOPE,
+  REQUESTED_SCOPES,
   randomSecret,
   type OAuthConfig,
 } from "./pkce";
@@ -101,7 +100,7 @@ function parseSession(
     typeof value.scope === "string"
       ? value.scope.split(/\s+/u).filter(Boolean)
       : (previous?.scopes ?? []);
-  if (!PRIVATE_SCOPES.every((scope) => scopes.includes(scope)))
+  if (!REQUESTED_SCOPES.every((scope) => scopes.includes(scope)))
     throw new AuthFailure("scopes");
   return {
     access: value.access_token,
@@ -308,8 +307,8 @@ export class SpotifyAuth {
       }
     }
   }
-  /** Create exactly one private playlist after an explicit UI confirmation. */
-  async createPrivatePlaylist(plan: PlaylistPlan) {
+  /** Create exactly one public playlist after an explicit UI confirmation. */
+  async createPlaylist(plan: PlaylistPlan) {
     if (
       this.#playlist ||
       this.#controller ||
@@ -360,17 +359,15 @@ export class SpotifyAuth {
     this.#publish(this.#view);
     try {
       const gateway = playlistGateway(
-        (url, method, body, privacyRepair) =>
+        (url, method, body) =>
           this.#playlistRequest(
             url,
             method,
             body,
             controller.signal,
             generation,
-            privacyRepair,
           ),
         this.#userId,
-        this.#session.scopes.includes(PRIVACY_REPAIR_SCOPE),
       );
       await operation[action](gateway);
     } finally {
@@ -385,11 +382,10 @@ export class SpotifyAuth {
   /** Never replay a write; a GET can refresh and retry a 401 once. */
   async #playlistRequest(
     url: string,
-    method: "GET" | "POST" | "PUT",
+    method: "GET" | "POST",
     body: unknown,
     operationSignal: AbortSignal,
     generation: number,
-    privacyRepair = false,
   ): Promise<unknown> {
     const ensure = () => {
       if (
@@ -424,11 +420,6 @@ export class SpotifyAuth {
       const request = () => {
         ensure();
         if (signal.aborted) throw new AuthFailure("network");
-        if (
-          method === "PUT" &&
-          (!privacyRepair || !session.scopes.includes(PRIVACY_REPAIR_SCOPE))
-        )
-          throw new PlaylistFailure("privacyPermission", true);
         dispatched = true;
         return this.#request(
           url,
@@ -451,13 +442,6 @@ export class SpotifyAuth {
         response = await request();
       }
       await this.#checkStatus(response, "playlist");
-      if (method === "PUT") {
-        if (![200, 204].includes(response.status))
-          throw new AuthFailure("playlist");
-        ensure();
-        if (signal.aborted) throw new AuthFailure("network");
-        return undefined;
-      }
       if (response.status !== (method === "POST" ? 201 : 200))
         throw new AuthFailure("playlist");
       const value: unknown = await response.json();
@@ -472,7 +456,6 @@ export class SpotifyAuth {
           : "network";
       if (
         generation === this.#generation &&
-        !(privacyRepair && response?.status === 403) &&
         ["unauthorized", "forbidden", "token", "scopes"].includes(reason)
       ) {
         this.#session = null;

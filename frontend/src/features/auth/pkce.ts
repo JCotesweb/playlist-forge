@@ -1,11 +1,6 @@
 /** Only the local Vite origin may authorize until the shared-origin audit is resolved. */
 export const LOCAL_REDIRECT = "http://127.0.0.1:5173/playlist-forge/";
-export const PRIVATE_SCOPES = [
-  "playlist-modify-private",
-  "playlist-read-private",
-] as const;
-export const PRIVACY_REPAIR_SCOPE = "playlist-modify-public";
-export const REQUESTED_SCOPES = [...PRIVATE_SCOPES, PRIVACY_REPAIR_SCOPE];
+export const REQUESTED_SCOPES = ["playlist-modify-public"] as const;
 
 export interface OAuthConfig {
   clientId: string;
